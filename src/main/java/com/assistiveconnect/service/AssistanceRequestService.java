@@ -1,0 +1,90 @@
+package com.assistiveconnect.service;
+
+import com.assistiveconnect.dto.AssistanceRequestCreate;
+import com.assistiveconnect.dto.AssistanceRequestResponse;
+import com.assistiveconnect.entity.AssistanceRequest;
+import com.assistiveconnect.entity.RequestStatus;
+import com.assistiveconnect.entity.User;
+import com.assistiveconnect.repository.AssistanceRequestRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
+
+@Service
+@RequiredArgsConstructor
+@Transactional
+public class AssistanceRequestService {
+
+    private final AssistanceRequestRepository requestRepository;
+
+    // ---------- USER side ----------
+
+    public AssistanceRequestResponse create(User currentUser, AssistanceRequestCreate req) {
+        AssistanceRequest request = AssistanceRequest.builder()
+                .requester(currentUser)
+                .category(req.getCategory())
+                .description(req.getDescription())
+                .status(RequestStatus.PENDING)
+                .build();
+        return new AssistanceRequestResponse(requestRepository.save(request));
+    }
+
+    @Transactional(readOnly = true)
+    public List<AssistanceRequestResponse> getMyRequests(User currentUser) {
+        return requestRepository.findByRequesterIdOrderByCreatedAtDesc(currentUser.getId())
+                .stream().map(AssistanceRequestResponse::new).toList();
+    }
+
+    public AssistanceRequestResponse cancel(User currentUser, Long requestId) {
+        AssistanceRequest request = requestRepository.findByIdAndRequesterId(requestId, currentUser.getId())
+                .orElseThrow(() -> new IllegalArgumentException("Request not found"));
+
+        if (request.getStatus() != RequestStatus.PENDING && request.getStatus() != RequestStatus.ASSIGNED) {
+            throw new IllegalArgumentException("Only pending or assigned requests can be cancelled");
+        }
+        request.setStatus(RequestStatus.CANCELLED);
+        return new AssistanceRequestResponse(requestRepository.save(request));
+    }
+
+    // ---------- CAREGIVER side ----------
+
+    @Transactional(readOnly = true)
+    public List<AssistanceRequestResponse> getPendingRequests() {
+        return requestRepository.findByStatusOrderByCreatedAtAsc(RequestStatus.PENDING)
+                .stream().map(AssistanceRequestResponse::new).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<AssistanceRequestResponse> getMyAssignedRequests(User caregiver) {
+        return requestRepository.findByCaregiverIdOrderByCreatedAtDesc(caregiver.getId())
+                .stream().map(AssistanceRequestResponse::new).toList();
+    }
+
+    public AssistanceRequestResponse accept(User caregiver, Long requestId) {
+        AssistanceRequest request = requestRepository.findById(requestId)
+                .orElseThrow(() -> new IllegalArgumentException("Request not found"));
+
+        if (request.getStatus() != RequestStatus.PENDING) {
+            throw new IllegalArgumentException("This request is no longer available");
+        }
+        request.setCaregiver(caregiver);
+        request.setStatus(RequestStatus.ASSIGNED);
+        return new AssistanceRequestResponse(requestRepository.save(request));
+    }
+
+    public AssistanceRequestResponse updateStatus(User caregiver, Long requestId, RequestStatus newStatus) {
+        AssistanceRequest request = requestRepository.findByIdAndCaregiverId(requestId, caregiver.getId())
+                .orElseThrow(() -> new IllegalArgumentException("Request not found or not assigned to you"));
+
+        if (newStatus != RequestStatus.IN_PROGRESS && newStatus != RequestStatus.COMPLETED) {
+            throw new IllegalArgumentException("Caregivers can only set IN_PROGRESS or COMPLETED");
+        }
+        if (request.getStatus() == RequestStatus.CANCELLED || request.getStatus() == RequestStatus.COMPLETED) {
+            throw new IllegalArgumentException("This request is already closed");
+        }
+        request.setStatus(newStatus);
+        return new AssistanceRequestResponse(requestRepository.save(request));
+    }
+}
