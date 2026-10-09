@@ -1,6 +1,7 @@
 package com.assistiveconnect.controller;
 
 import com.assistiveconnect.dto.AssistanceRequestResponse;
+import com.assistiveconnect.dto.CaregiverDashboardResponse;
 import com.assistiveconnect.dto.StatusUpdateRequest;
 import com.assistiveconnect.entity.User;
 import com.assistiveconnect.service.AssistanceRequestService;
@@ -42,5 +43,9 @@ public class CaregiverRequestController {
             @PathVariable Long id,
             @Valid @RequestBody StatusUpdateRequest body) {
         return ResponseEntity.ok(requestService.updateStatus(caregiver, id, body.getStatus()));
+    }
+    @GetMapping("/dashboard")
+    public ResponseEntity<CaregiverDashboardResponse> dashboard(@AuthenticationPrincipal User caregiver) {
+        return ResponseEntity.ok(requestService.getDashboard(caregiver));
     }
 }

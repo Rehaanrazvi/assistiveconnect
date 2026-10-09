@@ -18,4 +18,8 @@ public interface AssistanceRequestRepository extends JpaRepository<AssistanceReq
     List<AssistanceRequest> findByCaregiverIdOrderByCreatedAtDesc(Long caregiverId);
 
     Optional<AssistanceRequest> findByIdAndCaregiverId(Long id, Long caregiverId);
+
+    long countByStatus(RequestStatus status);
+
+    long countByCaregiverIdAndStatus(Long caregiverId, RequestStatus status);
 }

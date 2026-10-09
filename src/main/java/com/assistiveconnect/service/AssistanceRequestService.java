@@ -2,6 +2,7 @@ package com.assistiveconnect.service;
 
 import com.assistiveconnect.dto.AssistanceRequestCreate;
 import com.assistiveconnect.dto.AssistanceRequestResponse;
+import com.assistiveconnect.dto.CaregiverDashboardResponse;
 import com.assistiveconnect.entity.AssistanceRequest;
 import com.assistiveconnect.entity.RequestStatus;
 import com.assistiveconnect.entity.User;
@@ -60,6 +61,16 @@ public class AssistanceRequestService {
     public List<AssistanceRequestResponse> getMyAssignedRequests(User caregiver) {
         return requestRepository.findByCaregiverIdOrderByCreatedAtDesc(caregiver.getId())
                 .stream().map(AssistanceRequestResponse::new).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public CaregiverDashboardResponse getDashboard(User caregiver) {
+        return new CaregiverDashboardResponse(
+                requestRepository.countByStatus(RequestStatus.PENDING),
+                requestRepository.countByCaregiverIdAndStatus(caregiver.getId(), RequestStatus.ASSIGNED),
+                requestRepository.countByCaregiverIdAndStatus(caregiver.getId(), RequestStatus.IN_PROGRESS),
+                requestRepository.countByCaregiverIdAndStatus(caregiver.getId(), RequestStatus.COMPLETED)
+        );
     }
 
     public AssistanceRequestResponse accept(User caregiver, Long requestId) {
