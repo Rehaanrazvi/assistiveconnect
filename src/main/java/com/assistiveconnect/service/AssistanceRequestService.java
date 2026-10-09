@@ -1,12 +1,12 @@
 package com.assistiveconnect.service;
 
-import com.assistiveconnect.dto.AssistanceRequestCreate;
-import com.assistiveconnect.dto.AssistanceRequestResponse;
-import com.assistiveconnect.dto.CaregiverDashboardResponse;
+import com.assistiveconnect.dto.*;
 import com.assistiveconnect.entity.AssistanceRequest;
 import com.assistiveconnect.entity.RequestStatus;
 import com.assistiveconnect.entity.User;
+import com.assistiveconnect.repository.AccessibilityProfileRepository;
 import com.assistiveconnect.repository.AssistanceRequestRepository;
+import com.assistiveconnect.repository.EmergencyContactRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,7 +19,8 @@ import java.util.List;
 public class AssistanceRequestService {
 
     private final AssistanceRequestRepository requestRepository;
-
+    private final AccessibilityProfileRepository profileRepository;
+    private final EmergencyContactRepository contactRepository;
     // ---------- USER side ----------
 
     public AssistanceRequestResponse create(User currentUser, AssistanceRequestCreate req) {
@@ -97,5 +98,25 @@ public class AssistanceRequestService {
         }
         request.setStatus(newStatus);
         return new AssistanceRequestResponse(requestRepository.save(request));
+    }
+    @Transactional(readOnly = true)
+    public RequesterDetailsResponse getRequesterDetails(User caregiver, Long requestId) {
+        AssistanceRequest request = requestRepository.findByIdAndCaregiverId(requestId, caregiver.getId())
+                .orElseThrow(() -> new IllegalArgumentException("Request not found or not assigned to you"));
+
+        if (request.getStatus() != RequestStatus.ASSIGNED && request.getStatus() != RequestStatus.IN_PROGRESS) {
+            throw new IllegalArgumentException("Details are only available for active requests");
+        }
+
+        User requester = request.getRequester();
+
+        AccessibilityProfileResponse profile = profileRepository.findByUserId(requester.getId())
+                .map(AccessibilityProfileResponse::new)
+                .orElse(null);
+
+        List<EmergencyContactResponse> contacts = contactRepository.findByUserId(requester.getId())
+                .stream().map(EmergencyContactResponse::new).toList();
+
+        return new RequesterDetailsResponse(requester.getName(), requester.getPhone(), profile, contacts);
     }
 }

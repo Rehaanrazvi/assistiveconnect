@@ -2,6 +2,7 @@ package com.assistiveconnect.controller;
 
 import com.assistiveconnect.dto.AssistanceRequestResponse;
 import com.assistiveconnect.dto.CaregiverDashboardResponse;
+import com.assistiveconnect.dto.RequesterDetailsResponse;
 import com.assistiveconnect.dto.StatusUpdateRequest;
 import com.assistiveconnect.entity.User;
 import com.assistiveconnect.service.AssistanceRequestService;
@@ -29,7 +30,12 @@ public class CaregiverRequestController {
     public ResponseEntity<List<AssistanceRequestResponse>> getMyAssigned(@AuthenticationPrincipal User caregiver) {
         return ResponseEntity.ok(requestService.getMyAssignedRequests(caregiver));
     }
-
+    @GetMapping("/{id}/requester")
+    public ResponseEntity<RequesterDetailsResponse> requesterDetails(
+            @AuthenticationPrincipal User caregiver,
+            @PathVariable Long id) {
+        return ResponseEntity.ok(requestService.getRequesterDetails(caregiver, id));
+    }
     @PostMapping("/{id}/accept")
     public ResponseEntity<AssistanceRequestResponse> accept(
             @AuthenticationPrincipal User caregiver,
