@@ -2,9 +2,8 @@ package com.assistiveconnect.service;
 
 import com.assistiveconnect.dto.EmergencyEventResponse;
 import com.assistiveconnect.dto.SosRequest;
-import com.assistiveconnect.entity.EmergencyEvent;
-import com.assistiveconnect.entity.EmergencyStatus;
-import com.assistiveconnect.entity.User;
+import com.assistiveconnect.entity.*;
+import com.assistiveconnect.repository.EmergencyContactRepository;
 import com.assistiveconnect.repository.EmergencyEventRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -20,7 +19,10 @@ import java.util.List;
 @Transactional
 public class EmergencyService {
 
+
     private final EmergencyEventRepository eventRepository;
+    private final EmergencyContactRepository contactRepository;
+    private final NotificationService notificationService;
 
     public EmergencyEventResponse triggerSos(User currentUser, SosRequest request) {
         EmergencyEvent event = EmergencyEvent.builder()
@@ -36,6 +38,18 @@ public class EmergencyService {
         // Audit log, per the SRS requirement to log emergency operations
         log.warn("SOS TRIGGERED: eventId={}, userId={}, lat={}, lng={}",
                 saved.getId(), currentUser.getId(), saved.getLatitude(), saved.getLongitude());
+
+        List<EmergencyContact> contacts = contactRepository.findByUserId(currentUser.getId());
+        String location = (saved.getLatitude() != null && saved.getLongitude() != null)
+                ? " Location: https://maps.google.com/?q=" + saved.getLatitude() + "," + saved.getLongitude()
+                : "";
+        String text = "EMERGENCY: " + currentUser.getName() + " needs help."
+                + (saved.getMessage() != null ? " Note: " + saved.getMessage() : "")
+                + location;
+
+        for (EmergencyContact contact : contacts) {
+            notificationService.send(currentUser, NotificationType.SOS_ALERT, contact.getPhone(), text);
+        }
 
         return new EmergencyEventResponse(saved);
     }
