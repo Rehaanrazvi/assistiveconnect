@@ -1,6 +1,5 @@
 package com.assistiveconnect.dto;
 
-import com.assistiveconnect.entity.Role;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -24,6 +23,5 @@ public class RegisterRequest {
 
     private String phone;
 
-    /** Defaults to USER if not provided; caregiver/admin accounts should be provisioned separately. */
-    private Role role = Role.USER;
+
 }

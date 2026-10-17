@@ -3,6 +3,7 @@ package com.assistiveconnect.service;
 import com.assistiveconnect.dto.AuthResponse;
 import com.assistiveconnect.dto.LoginRequest;
 import com.assistiveconnect.dto.RegisterRequest;
+import com.assistiveconnect.entity.Role;
 import com.assistiveconnect.entity.User;
 import com.assistiveconnect.repository.UserRepository;
 import com.assistiveconnect.security.JwtService;
@@ -34,7 +35,7 @@ public class AuthService {
                 .email(request.getEmail())
                 .password(passwordEncoder.encode(request.getPassword()))
                 .phone(request.getPhone())
-                .role(request.getRole())
+                .role(Role.USER)
                 .build();
 
         userRepository.save(user);
