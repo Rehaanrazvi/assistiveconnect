@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>AssistiveConnect - Home</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="css/app.css" rel="stylesheet">
+
+</head>
+<body class="bg-light">
+
+<nav class="navbar bg-white border-bottom">
+    <div class="container" style="max-width: 480px;">
+        <span class="navbar-brand fw-bold">AssistiveConnect</span>
+        <button id="logout-btn" class="btn btn-outline-secondary btn-sm">Log out</button>
+    </div>
+</nav>
+
+<main class="container py-4" style="max-width: 480px;">
+    <h1 class="h4" id="welcome">Welcome</h1>
+    <p class="text-muted" id="role-line"></p>
+    <div id="message" role="alert" aria-live="assertive" class="mb-3"></div>
+
+    <button id="sos-btn" type="button"
+            class="btn btn-danger w-100 fw-bold"
+            style="height: 160px; font-size: 2.5rem; border-radius: 1rem;"
+            aria-label="Send emergency SOS alert">
+        SOS
+    </button>
+    <p class="text-muted small text-center mt-2">
+        Sends your location to your emergency contacts.
+    </p>
+    <hr class="my-4">
+    <h2 class="h5">Emergency contacts</h2>
+    <ul id="contact-list" class="list-group mb-3"></ul>
+
+    <form id="contact-form" class="card card-body mb-4">
+        <h3 class="h6">Add a contact</h3>
+        <div class="mb-2">
+            <label for="c-name" class="form-label">Name</label>
+            <input type="text" id="c-name" class="form-control" required>
+        </div>
+        <div class="mb-2">
+            <label for="c-phone" class="form-label">Phone</label>
+            <input type="tel" id="c-phone" class="form-control" autocomplete="off" required>
+        </div>
+        <div class="mb-2">
+            <label for="c-relationship" class="form-label">Relationship</label>
+            <input type="text" id="c-relationship" class="form-control" placeholder="e.g. Mother">
+        </div>
+        <div class="mb-2">
+            <label for="c-email" class="form-label">Email (optional)</label>
+            <input type="email" id="c-email" class="form-control">
+        </div>
+        <div class="form-check mb-3">
+            <input type="checkbox" id="c-primary" class="form-check-input">
+            <label for="c-primary" class="form-check-label">Primary contact</label>
+        </div>
+        <button type="submit" class="btn btn-primary">Add contact</button>
+    </form>
+    <hr class="my-4">
+    <h2 class="h5">Assistance requests</h2>
+    <ul id="request-list" class="list-group mb-3"></ul>
+
+    <form id="request-form" class="card card-body mb-4">
+        <h3 class="h6">Ask for help</h3>
+        <div class="mb-2">
+            <label for="r-category" class="form-label">Category</label>
+            <select id="r-category" class="form-select" required>
+                <option value="">Choose...</option>
+                <option>Mobility</option>
+                <option>Medical</option>
+                <option>Shopping</option>
+                <option>Transport</option>
+                <option>Companionship</option>
+                <option>Other</option>
+            </select>
+        </div>
+        <div class="mb-3">
+            <label for="r-description" class="form-label">What do you need?</label>
+            <textarea id="r-description" class="form-control" rows="3" required></textarea>
+        </div>
+        <button type="submit" class="btn btn-primary">Send request</button>
+    </form>
+    <hr class="my-4">
+    <h2 class="h5">Accessibility settings</h2>
+    <form id="profile-form" class="card card-body mb-4">
+        <div class="mb-2">
+            <label for="p-disability" class="form-label">Disability type</label>
+            <select id="p-disability" class="form-select">
+                <option value="">Prefer not to say</option>
+                <option>Visual impairment</option>
+                <option>Hearing impairment</option>
+                <option>Mobility impairment</option>
+                <option>Speech impairment</option>
+                <option>Cognitive</option>
+                <option>Other</option>
+            </select>
+        </div>
+        <div class="mb-2">
+            <label for="p-text-size" class="form-label">Text size</label>
+            <select id="p-text-size" class="form-select">
+                <option value="MEDIUM">Medium</option>
+                <option value="LARGE">Large</option>
+                <option value="EXTRA_LARGE">Extra large</option>
+            </select>
+        </div>
+        <div class="form-check mb-1">
+            <input type="checkbox" id="p-contrast" class="form-check-input">
+            <label for="p-contrast" class="form-check-label">High contrast</label>
+        </div>
+        <div class="form-check mb-1">
+            <input type="checkbox" id="p-screen-reader" class="form-check-input">
+            <label for="p-screen-reader" class="form-check-label">I use a screen reader</label>
+        </div>
+        <div class="form-check mb-3">
+            <input type="checkbox" id="p-voice" class="form-check-input">
+            <label for="p-voice" class="form-check-label">Voice input</label>
+        </div>
+        <div class="mb-3">
+            <label for="p-notes" class="form-label">Additional notes for caregivers</label>
+            <textarea id="p-notes" class="form-control" rows="2"></textarea>
+        </div>
+        <button type="submit" class="btn btn-primary">Save settings</button>
+    </form>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+
+<script src="js/api.js"></script>
+<script src="js/accessibility.js"></script>
+<script src="js/dashboard.js"></script>
+</body>
+</html>

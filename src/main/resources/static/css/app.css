@@ -1,0 +1,35 @@
+/* Text size: Bootstrap sizes everything in rem, so changing the root size scales the whole page */
+html.text-large { font-size: 120%; }
+html.text-xlarge { font-size: 140%; }
+
+/* High contrast: black background, white text, yellow links and borders */
+html.high-contrast body,
+html.high-contrast .bg-light,
+html.high-contrast .bg-white,
+html.high-contrast .card,
+html.high-contrast .list-group-item,
+html.high-contrast .navbar {
+    background-color: #000 !important;
+    color: #fff !important;
+    border-color: #ffd400 !important;
+}
+html.high-contrast .text-muted { color: #ddd !important; }
+html.high-contrast .form-control,
+html.high-contrast .form-select {
+    background-color: #000;
+    color: #fff;
+    border: 2px solid #ffd400;
+}
+html.high-contrast .btn-primary,
+html.high-contrast .btn-outline-secondary,
+html.high-contrast .btn-outline-danger {
+    background-color: #ffd400;
+    border-color: #ffd400;
+    color: #000;
+    font-weight: bold;
+}
+html.high-contrast .btn-danger {
+    background-color: #ff3b30;
+    border: 3px solid #fff;
+    color: #fff;
+}

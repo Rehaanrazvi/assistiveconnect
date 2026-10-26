@@ -17,7 +17,7 @@ function setBusy(form, busy) {
 // Called after a successful login or registration
 function onSignedIn(data) {
     API.saveSession(data);
-    showMessage('Signed in as ' + data.name + ' (' + data.role + '). Dashboard coming next.', 'success');
+    window.location.href = 'dashboard.html';
 }
 
 // ---- Sign in ----
