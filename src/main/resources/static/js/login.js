@@ -17,9 +17,14 @@ function setBusy(form, busy) {
 // Called after a successful login or registration
 function onSignedIn(data) {
     API.saveSession(data);
-    window.location.href = 'dashboard.html';
+    if (data.role === 'ADMIN') {
+        window.location.href = 'admin.html';
+    } else if (data.role === 'CAREGIVER') {
+        window.location.href = 'caregiver.html';
+    } else {
+        window.location.href = 'dashboard.html';
+    }
 }
-
 // ---- Sign in ----
 document.getElementById('login-form').addEventListener('submit', async (event) => {
     event.preventDefault();                       // stop the page from reloading

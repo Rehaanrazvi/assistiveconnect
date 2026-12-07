@@ -2,6 +2,10 @@
 const user = API.getUser();
 if (!API.getToken() || !user) {
     window.location.href = 'index.html';
+} else if (user.role === 'ADMIN') {
+    window.location.href = 'admin.html';
+} else if (user.role === 'CAREGIVER') {
+    window.location.href = 'caregiver.html';
 }
 
 document.getElementById('welcome').textContent = 'Welcome, ' + user.name;
@@ -51,6 +55,8 @@ sosBtn.addEventListener('click', async () => {
         const event = await API.request('/api/emergency/sos', { method: 'POST', body: body });
         const where = location ? 'with your location' : 'without location (permission denied)';
         showMessage('SOS sent ' + where + '. Event #' + event.id + '.', 'success');
+        loadSosHistory();
+        loadNotifications();
     } catch (error) {
         showMessage(error.message, 'danger');
     } finally {
@@ -265,3 +271,108 @@ profileForm.addEventListener('submit', async (event) => {
 });
 
 loadProfile();
+
+const sosList = document.getElementById('sos-list');
+const notificationList = document.getElementById('notification-list');
+
+// Instants arrive as ISO text; show them in the user's local time
+function formatTime(iso) {
+    return iso ? new Date(iso).toLocaleString('en-IN') : '';
+}
+
+function emptyItem(text) {
+    const li = document.createElement('li');
+    li.className = 'list-group-item text-muted';
+    li.textContent = text;
+    return li;
+}
+
+async function loadSosHistory() {
+    try {
+        const events = await API.request('/api/emergency/events');
+        sosList.innerHTML = '';
+        if (events.length === 0) {
+            sosList.appendChild(emptyItem('No SOS alerts yet.'));
+            return;
+        }
+        events.forEach((e) => sosList.appendChild(buildSosItem(e)));
+    } catch (error) {
+        showMessage(error.message, 'danger');
+    }
+}
+
+function buildSosItem(e) {
+    const li = document.createElement('li');
+    li.className = 'list-group-item';
+
+    const top = document.createElement('div');
+    top.className = 'd-flex justify-content-between align-items-center';
+    const title = document.createElement('strong');
+    title.textContent = 'SOS #' + e.id;
+    const badge = document.createElement('span');
+    badge.className = 'badge text-bg-' + (e.status === 'ACTIVE' ? 'danger' : 'success');
+    badge.textContent = e.status;
+    top.appendChild(title);
+    top.appendChild(badge);
+    li.appendChild(top);
+
+    const when = document.createElement('div');
+    when.className = 'small text-muted';
+    when.textContent = formatTime(e.triggeredAt);
+    li.appendChild(when);
+
+    if (e.latitude != null && e.longitude != null) {
+        const link = document.createElement('a');
+        link.href = 'https://www.google.com/maps?q=' + e.latitude + ',' + e.longitude;
+        link.target = '_blank';
+        link.rel = 'noopener';
+        link.className = 'small';
+        link.textContent = 'View location on map';
+        li.appendChild(link);
+    }
+
+    if (e.status === 'ACTIVE') {
+        const resolve = document.createElement('button');
+        resolve.type = 'button';
+        resolve.className = 'btn btn-outline-success btn-sm d-block mt-2';
+        resolve.textContent = 'Mark resolved';
+        resolve.addEventListener('click', async () => {
+            try {
+                await API.request('/api/emergency/events/' + e.id + '/resolve', { method: 'PATCH' });
+                loadSosHistory();
+            } catch (error) {
+                showMessage(error.message, 'danger');
+            }
+        });
+        li.appendChild(resolve);
+    }
+    return li;
+}
+
+async function loadNotifications() {
+    try {
+        const items = await API.request('/api/notifications');
+        notificationList.innerHTML = '';
+        if (items.length === 0) {
+            notificationList.appendChild(emptyItem('No notifications yet.'));
+            return;
+        }
+        items.forEach((n) => {
+            const li = document.createElement('li');
+            li.className = 'list-group-item';
+            const head = document.createElement('div');
+            head.className = 'small text-muted';
+            head.textContent = formatTime(n.createdAt) + ' · to ' + n.recipient;
+            const body = document.createElement('div');
+            body.textContent = n.message;
+            li.appendChild(head);
+            li.appendChild(body);
+            notificationList.appendChild(li);
+        });
+    } catch (error) {
+        showMessage(error.message, 'danger');
+    }
+}
+
+loadSosHistory();
+loadNotifications();
