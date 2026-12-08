@@ -48,8 +48,8 @@ public class EmergencyService {
                 + location;
 
         for (EmergencyContact contact : contacts) {
-            notificationService.send(currentUser, NotificationType.SOS_ALERT, contact.getPhone(), text);
-        }
+            notificationService.send(currentUser, NotificationType.SOS_ALERT,
+                    contact.getPhone(), contact.getEmail(), text);}
 
         return new EmergencyEventResponse(saved);
     }
