@@ -2,15 +2,18 @@ const A11Y = {
     KEY: 'ac_prefs',
 
     // Save preferences in the browser so every page can apply them instantly
-    store(profile) {
-        try {
-            localStorage.setItem(this.KEY, JSON.stringify({
-                preferredTextSize: profile.preferredTextSize,
-                highContrastEnabled: profile.highContrastEnabled
-            }));
-        } catch (e) { /* storage blocked: ignore */ }
-        this.apply(profile);
-    },
+        store(profile) {
+            try {
+                localStorage.setItem(this.KEY, JSON.stringify({
+                    preferredTextSize: profile.preferredTextSize,
+                    highContrastEnabled: profile.highContrastEnabled,
+                    screenReaderEnabled: profile.screenReaderEnabled,
+                    voiceInputEnabled: profile.voiceInputEnabled
+                }));
+            } catch (e) { /* storage blocked: ignore */ }
+            this.apply(profile);
+            document.dispatchEvent(new Event('prefs-changed'));
+        },
 
     // Turn the preferences into CSS classes on <html>
     apply(prefs) {

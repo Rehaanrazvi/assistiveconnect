@@ -68,3 +68,33 @@ document.getElementById('register-form').addEventListener('submit', async (event
         setBusy(form, false);
     }
 });
+// Quick accessibility controls before signing in
+const sizeBtn = document.getElementById('text-size-btn');
+const contrastBtn = document.getElementById('contrast-btn');
+const SIZES = ['MEDIUM', 'LARGE', 'EXTRA_LARGE'];
+const SIZE_LABELS = { MEDIUM: 'Medium', LARGE: 'Large', EXTRA_LARGE: 'Extra large' };
+
+function currentPrefs() {
+    return A11Y.loadStored() || { preferredTextSize: 'MEDIUM', highContrastEnabled: false };
+}
+
+function refreshLoginControls() {
+    const p = currentPrefs();
+    sizeBtn.textContent = 'Text size: ' + SIZE_LABELS[p.preferredTextSize || 'MEDIUM'];
+    contrastBtn.setAttribute('aria-pressed', p.highContrastEnabled ? 'true' : 'false');
+}
+
+sizeBtn.addEventListener('click', () => {
+    const p = currentPrefs();
+    const next = SIZES[(SIZES.indexOf(p.preferredTextSize || 'MEDIUM') + 1) % SIZES.length];
+    A11Y.store({ ...p, preferredTextSize: next });
+    refreshLoginControls();
+});
+
+contrastBtn.addEventListener('click', () => {
+    const p = currentPrefs();
+    A11Y.store({ ...p, highContrastEnabled: !p.highContrastEnabled });
+    refreshLoginControls();
+});
+
+refreshLoginControls();

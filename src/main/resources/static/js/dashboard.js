@@ -8,6 +8,8 @@ if (!API.getToken() || !user) {
     window.location.href = 'caregiver.html';
 }
 
+let contactsCache = [];
+let requestsCache = [];
 document.getElementById('welcome').textContent = 'Welcome, ' + user.name;
 document.getElementById('role-line').textContent = 'Signed in as ' + user.role;
 
@@ -25,6 +27,7 @@ function showMessage(text, type) {
     alert.className = 'alert alert-' + type;
     alert.textContent = text;
     messageBox.appendChild(alert);
+    SPEECH.speakIfEnabled(text);
 }
 
 // Ask the browser for the current position. Resolves to null if unavailable or denied.
@@ -69,6 +72,7 @@ const contactForm = document.getElementById('contact-form');
 async function loadContacts() {
     try {
         const contacts = await API.request('/api/contacts');
+        contactsCache = contacts;
         contactList.innerHTML = '';
         if (contacts.length === 0) {
             const empty = document.createElement('li');
@@ -155,6 +159,7 @@ const STATUS_COLOURS = {
 async function loadRequests() {
     try {
         const requests = await API.request('/api/requests');
+        requestsCache = requests;
         requestList.innerHTML = '';
         if (requests.length === 0) {
             const empty = document.createElement('li');
@@ -376,3 +381,53 @@ async function loadNotifications() {
 
 loadSosHistory();
 loadNotifications();
+
+const readBtn = document.getElementById('read-btn');
+
+function buildSummary() {
+    const parts = ['Hello ' + user.name + '.'];
+
+    if (contactsCache.length === 0) {
+        parts.push('You have no emergency contacts saved.');
+    } else {
+        const names = contactsCache.map((c) => c.name).join(', ');
+        parts.push('You have ' + contactsCache.length + ' emergency contacts: ' + names + '.');
+    }
+
+    const active = requestsCache.filter((r) => r.status === 'PENDING' || r.status === 'ASSIGNED' || r.status === 'IN_PROGRESS');
+    if (active.length === 0) {
+        parts.push('You have no open assistance requests.');
+    } else {
+        parts.push('You have ' + active.length + ' open assistance requests.');
+        active.forEach((r) => {
+            parts.push(r.category + ' request is ' + r.status.replace('_', ' ').toLowerCase() + '.');
+        });
+    }
+    return parts.join(' ');
+}
+
+if (!SPEECH.supported) {
+    readBtn.disabled = true;
+    readBtn.textContent = 'Read aloud not supported in this browser';
+}
+
+readBtn.addEventListener('click', () => {
+    if (SPEECH.isSpeaking()) {
+        SPEECH.stop();
+        readBtn.textContent = 'Read my summary aloud';
+        return;
+    }
+    SPEECH.speak(buildSummary());
+    readBtn.textContent = 'Stop reading';
+    // Reset the label when speech finishes
+    const timer = setInterval(() => {
+        if (!SPEECH.isSpeaking()) {
+            readBtn.textContent = 'Read my summary aloud';
+            clearInterval(timer);
+        }
+    }, 500);
+});
+// Mic buttons for these text fields, shown only when Voice input is enabled in settings
+const VOICE_FIELDS = ['r-description', 'p-notes'];
+document.addEventListener('prefs-changed', () => VOICE.refresh(VOICE_FIELDS));
+VOICE.refresh(VOICE_FIELDS);

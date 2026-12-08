@@ -9,7 +9,7 @@
 
 </head>
 <body class="bg-light">
-
+<a href="#main" class="skip-link">Skip to main content</a>
 <nav class="navbar bg-white border-bottom">
     <div class="container" style="max-width: 480px;">
         <span class="navbar-brand fw-bold">AssistiveConnect</span>
@@ -17,9 +17,12 @@
     </div>
 </nav>
 
-<main class="container py-4" style="max-width: 480px;">
+<main id="main" tabindex="-1" class="container py-4" style="max-width: 480px;">
     <h1 class="h4" id="welcome">Welcome</h1>
     <p class="text-muted" id="role-line"></p>
+    <button id="read-btn" type="button" class="btn btn-outline-secondary btn-sm mb-3">
+        Read my summary aloud
+    </button>
     <div id="message" role="alert" aria-live="assertive" class="mb-3"></div>
 
     <button id="sos-btn" type="button"
@@ -136,6 +139,8 @@
 
 <script src="js/api.js"></script>
 <script src="js/accessibility.js"></script>
+<<script src="js/speech.js"></script>
+<script src="js/voice.js"></script>
 <script src="js/dashboard.js"></script>
 </body>
 </html>
