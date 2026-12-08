@@ -22,8 +22,7 @@ public class EmailSender implements NotificationSender {
     @Override
     public void send(String phone, String email, String subject, String body) {
         if (email == null || email.isBlank()) {
-            log.warn("Contact {} has no email address, alert was not emailed", phone);
-            return;
+            throw new IllegalStateException("This contact has no email address");
         }
         SimpleMailMessage message = new SimpleMailMessage();
         message.setFrom(from);

@@ -367,7 +367,9 @@ async function loadNotifications() {
             li.className = 'list-group-item';
             const head = document.createElement('div');
             head.className = 'small text-muted';
-            head.textContent = formatTime(n.createdAt) + ' · to ' + n.recipient;
+            head.textContent = formatTime(n.createdAt) + ' · to ' + n.recipient
+                + (n.status ? ' · ' + n.status : '');
+            setTimeout(loadNotifications, 4000);
             const body = document.createElement('div');
             body.textContent = n.message;
             li.appendChild(head);

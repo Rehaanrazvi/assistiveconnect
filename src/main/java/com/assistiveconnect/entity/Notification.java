@@ -38,6 +38,12 @@ public class Notification {
     @Column(nullable = false, length = 1000)
     private String message;
 
+    @Enumerated(EnumType.STRING)
+    private DeliveryStatus status;
+
+    @Column(length = 500)
+    private String error;
+
     @Column(nullable = false, updatable = false)
     private Instant createdAt;
 
