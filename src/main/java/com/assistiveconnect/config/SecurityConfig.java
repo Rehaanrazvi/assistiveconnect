@@ -60,7 +60,7 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 // Public endpoints
                 .requestMatchers("/api/auth/**").permitAll()
-                    .requestMatchers("/", "/*.html", "/css/**", "/js/**").permitAll()
+                    .requestMatchers("/", "/*.html", "/css/**", "/js/**", "/icons/**", "/manifest.json", "/sw.js").permitAll()
                 // Role-restricted endpoints (SRS FR-08, FR-15, use case UC-04)
                 .requestMatchers("/api/caregiver/**").hasAnyRole("CAREGIVER", "ADMIN")
                     .requestMatchers("/api/admin/**").hasRole("ADMIN")

@@ -76,3 +76,10 @@ const API = {
         return 'Something went wrong (error ' + status + ').';
     }
 };
+
+// Register the service worker so the app can be installed
+if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw.js').catch((e) => console.log('SW failed', e));
+    });
+}
