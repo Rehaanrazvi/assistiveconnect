@@ -114,7 +114,7 @@ class AssistanceRequestServiceTest {
 
     @Test
     void accept_pendingRequest_isAssignedToCaregiver() {
-        when(requestRepository.findById(10L)).thenReturn(Optional.of(request(RequestStatus.ASSIGNED, false)));
+        when(requestRepository.findById(10L)).thenReturn(Optional.of(request(RequestStatus.PENDING, false)));
         when(requestRepository.save(any(AssistanceRequest.class))).thenAnswer(i -> i.getArgument(0));
 
         AssistanceRequestResponse result = service.accept(caregiver, 10L);
