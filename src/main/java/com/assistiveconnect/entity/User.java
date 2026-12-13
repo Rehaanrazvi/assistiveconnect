@@ -13,7 +13,7 @@ import org.springframework.security.core.userdetails.UserDetails;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
-
+import org.hibernate.annotations.ColumnDefault;
 /**
  * Maps to the "User" table from SRS section 7 (Database Requirements):
  * id, name, email, password, phone, role, createdAt.
@@ -52,6 +52,11 @@ public class User implements UserDetails {
 
     @Column(nullable = false, updatable = false)
     private Instant createdAt;
+
+    // Rows that already exist get true; new registrations are saved as false
+    @Column(nullable = false)
+    @ColumnDefault("true")
+    private boolean emailVerified;
 
     @PrePersist
     protected void onCreate() {
