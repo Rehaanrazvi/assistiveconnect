@@ -47,7 +47,15 @@ public class AccountTokenService {
         eventPublisher.publishEvent(new VerificationEmailEvent(
                 user.getEmail(), baseUrl + "/verify.html?token=" + token));
     }
+    public void verifyEmail(String token) {
+        AccountToken accountToken = tokenRepository
+                .findByTokenHashAndPurpose(hash(token), TokenPurpose.EMAIL_VERIFICATION)
+                .filter(t -> t.getUsedAt() == null && t.getExpiresAt().isAfter(Instant.now()))
+                .orElseThrow(() -> new IllegalArgumentException("This link is invalid or has expired"));
 
+        accountToken.setUsedAt(Instant.now());
+        accountToken.getUser().setEmailVerified(true);
+    }
     static String hash(String token) {
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
