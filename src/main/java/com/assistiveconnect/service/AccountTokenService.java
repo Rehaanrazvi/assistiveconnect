@@ -1,0 +1,59 @@
+package com.assistiveconnect.service;
+
+import com.assistiveconnect.entity.AccountToken;
+import com.assistiveconnect.entity.TokenPurpose;
+import com.assistiveconnect.entity.User;
+import com.assistiveconnect.notification.VerificationEmailEvent;
+import com.assistiveconnect.repository.AccountTokenRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Base64;
+import java.util.HexFormat;
+
+@Service
+@RequiredArgsConstructor
+@Transactional
+public class AccountTokenService {
+
+    private final AccountTokenRepository tokenRepository;
+    private final ApplicationEventPublisher eventPublisher;
+    private final SecureRandom random = new SecureRandom();
+
+    @Value("${app.base-url}")
+    private String baseUrl;
+
+    public void sendVerification(User user) {
+        byte[] bytes = new byte[32];
+        random.nextBytes(bytes);
+        String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+
+        tokenRepository.save(AccountToken.builder()
+                .user(user)
+                .tokenHash(hash(token))
+                .purpose(TokenPurpose.EMAIL_VERIFICATION)
+                .expiresAt(Instant.now().plus(Duration.ofHours(24)))
+                .build());
+
+        eventPublisher.publishEvent(new VerificationEmailEvent(
+                user.getEmail(), baseUrl + "/verify.html?token=" + token));
+    }
+
+    static String hash(String token) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            return HexFormat.of().formatHex(digest.digest(token.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+}

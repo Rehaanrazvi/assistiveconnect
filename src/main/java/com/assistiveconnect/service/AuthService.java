@@ -12,6 +12,7 @@ import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Implements FR-01 (register) and FR-02 (authenticate).
@@ -24,7 +25,9 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final AuthenticationManager authenticationManager;
+    private final AccountTokenService accountTokenService;
 
+    @Transactional
     public AuthResponse register(RegisterRequest request) {
         if (userRepository.existsByEmail(request.getEmail())) {
             throw new IllegalArgumentException("An account with this email already exists");
@@ -39,6 +42,7 @@ public class AuthService {
                 .build();
 
         userRepository.save(user);
+        accountTokenService.sendVerification(user);
 
         String token = jwtService.generateToken(user);
         return new AuthResponse(token, user.getEmail(), user.getName(), user.getRole());
