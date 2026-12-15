@@ -10,7 +10,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
+import com.assistiveconnect.exception.TooManyRequestsException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -20,11 +20,12 @@ import java.time.Instant;
 import java.util.Base64;
 import java.util.HexFormat;
 
+
 @Service
 @RequiredArgsConstructor
 @Transactional
 public class AccountTokenService {
-
+    private static final Duration RESEND_COOLDOWN = Duration.ofMinutes(2);
     private final AccountTokenRepository tokenRepository;
     private final ApplicationEventPublisher eventPublisher;
     private final SecureRandom random = new SecureRandom();
@@ -33,6 +34,9 @@ public class AccountTokenService {
     private String baseUrl;
 
     public void sendVerification(User user) {
+        // A new link cancels any older unused ones
+        tokenRepository.findByUserIdAndPurposeAndUsedAtIsNull(user.getId(), TokenPurpose.EMAIL_VERIFICATION)
+                .forEach(t -> t.setExpiresAt(Instant.now()));
         byte[] bytes = new byte[32];
         random.nextBytes(bytes);
         String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
@@ -46,6 +50,17 @@ public class AccountTokenService {
 
         eventPublisher.publishEvent(new VerificationEmailEvent(
                 user.getEmail(), baseUrl + "/verify.html?token=" + token));
+    }
+    public void resendVerification(User user) {
+        if (user.isEmailVerified()) {
+            throw new IllegalArgumentException("Your email is already verified");
+        }
+        tokenRepository.findFirstByUserIdAndPurposeOrderByCreatedAtDesc(user.getId(), TokenPurpose.EMAIL_VERIFICATION)
+                .filter(t -> t.getCreatedAt().isAfter(Instant.now().minus(RESEND_COOLDOWN)))
+                .ifPresent(t -> {
+                    throw new TooManyRequestsException("Please wait a couple of minutes before asking for another email");
+                });
+        sendVerification(user);
     }
     public void verifyEmail(String token) {
         AccountToken accountToken = tokenRepository

@@ -205,4 +205,30 @@ class SecurityIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(0));
     }
+    @Test
+    void me_showsThatNewAccountIsNotVerified() throws Exception {
+        String token = registerAndGetToken(uniqueEmail());
+        mockMvc.perform(get("/api/users/me").header("Authorization", bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.emailVerified").value(false));
+    }
+
+    @Test
+    void resendVerification_rightAfterRegistration_isRateLimited() throws Exception {
+        String token = registerAndGetToken(uniqueEmail());
+        mockMvc.perform(post("/api/users/me/resend-verification").header("Authorization", bearer(token)))
+                .andExpect(status().isTooManyRequests());
+    }
+
+    @Test
+    void resendVerification_whenAlreadyVerified_isRejected() throws Exception {
+        String email = uniqueEmail();
+        String token = registerAndGetToken(email);
+        User user = userRepository.findByEmail(email).orElseThrow();
+        user.setEmailVerified(true);
+        userRepository.save(user);
+
+        mockMvc.perform(post("/api/users/me/resend-verification").header("Authorization", bearer(token)))
+                .andExpect(status().isBadRequest());
+    }
 }
