@@ -26,12 +26,18 @@ public class AuthService {
     private final JwtService jwtService;
     private final AuthenticationManager authenticationManager;
     private final AccountTokenService accountTokenService;
+    private final AccountService accountService;
 
     @Transactional
     public AuthResponse register(RegisterRequest request) {
-        if (userRepository.existsByEmail(request.getEmail())) {
-            throw new IllegalArgumentException("An account with this email already exists");
-        }
+        userRepository.findByEmail(request.getEmail()).ifPresent(existing -> {
+            // A verified account (or a staff account) keeps its email
+            if (existing.isEmailVerified() || existing.getRole() != Role.USER) {
+                throw new IllegalArgumentException("An account with this email already exists");
+            }
+            // Nobody proved they own this email, so the real owner may take it over
+            accountService.deleteAccount(existing);
+        });
 
         User user = User.builder()
                 .name(request.getName())

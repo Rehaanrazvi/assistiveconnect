@@ -11,7 +11,8 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.util.UUID;
-
+import com.assistiveconnect.entity.User;
+import com.assistiveconnect.repository.UserRepository;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -28,6 +29,9 @@ class SecurityIntegrationTest {
 
     @Autowired
     private ObjectMapper objectMapper;
+
+    @Autowired
+    private UserRepository userRepository;
 
     // ---------- helpers ----------
 
@@ -86,12 +90,16 @@ class SecurityIntegrationTest {
     }
 
     @Test
-    void registration_withDuplicateEmail_isRejected() throws Exception {
+    void registration_withDuplicateVerifiedEmail_isRejected() throws Exception {
         String email = uniqueEmail();
         registerAndGetToken(email);
+        User user = userRepository.findByEmail(email).orElseThrow();
+        user.setEmailVerified(true);
+        userRepository.save(user);
+
         String body = """
-                {"name":"Again","email":"%s","password":"password123"}
-                """.formatted(email);
+            {"name":"Again","email":"%s","password":"password123"}
+            """.formatted(email);
         mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isBadRequest());
@@ -164,6 +172,36 @@ class SecurityIntegrationTest {
                 .andExpect(status().is2xxSuccessful());
 
         mockMvc.perform(get("/api/requests").header("Authorization", bearer(tokenB)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
+    void registration_withUnverifiedEmail_replacesTheOldAccount() throws Exception {
+        String email = uniqueEmail();
+        String intruderToken = registerAndGetToken(email);   // never verified
+
+        String ownerToken = registerAndGetToken(email);      // the real owner
+
+        mockMvc.perform(get("/api/requests").header("Authorization", bearer(intruderToken)))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/requests").header("Authorization", bearer(ownerToken)))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void replacedAccount_doesNotKeepTheOldData() throws Exception {
+        String email = uniqueEmail();
+        String intruderToken = registerAndGetToken(email);
+        mockMvc.perform(post("/api/contacts")
+                        .header("Authorization", bearer(intruderToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Fake\",\"phone\":\"1111111111\"}"))
+                .andExpect(status().isCreated());
+
+        String ownerToken = registerAndGetToken(email);
+
+        mockMvc.perform(get("/api/contacts").header("Authorization", bearer(ownerToken)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(0));
     }

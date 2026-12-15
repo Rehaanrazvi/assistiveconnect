@@ -11,4 +11,5 @@ public interface AccountTokenRepository extends JpaRepository<AccountToken, Long
     Optional<AccountToken> findByTokenHashAndPurpose(String tokenHash, TokenPurpose purpose);
 
     Optional<AccountToken> findFirstByUserIdAndPurposeOrderByCreatedAtDesc(Long userId, TokenPurpose purpose);
+    void deleteByUserId(Long userId);
 }
