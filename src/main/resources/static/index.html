@@ -72,11 +72,16 @@
                     <input type="password" class="form-control form-control-lg" id="reg-password"
                            autocomplete="new-password" minlength="8" required>
                     <div class="form-text">At least 8 characters.</div>
+                    <div class="form-text">We will email you a link to verify your address.</div>
                 </div>
                 <button type="submit" class="btn btn-success btn-lg w-100">Create account</button>
             </form>
         </div>
 
+    </div>
+    <div id="resend-box" class="card card-body mt-3 d-none">
+        <p class="mb-2">Didn't get the email? Check your spam folder, or ask for a new link.</p>
+        <button type="button" id="resend-btn" class="btn btn-outline-primary">Send a new verification link</button>
     </div>
     <div class="d-flex gap-2 mb-3">
         <button type="button" id="text-size-btn" class="btn btn-outline-secondary btn-sm">Text size: Medium</button>

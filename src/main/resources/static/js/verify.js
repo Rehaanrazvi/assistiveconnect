@@ -20,7 +20,7 @@ button.addEventListener('click', async () => {
     try {
         await API.request('/api/auth/verify-email', { method: 'POST', body: { token: token } });
         button.classList.add('d-none');
-        showMessage('Email verified.', 'success');
+        showMessage('Email verified. You can sign in now.', 'success');
     } catch (error) {
         showMessage(error.message, 'danger');
         button.disabled = false;

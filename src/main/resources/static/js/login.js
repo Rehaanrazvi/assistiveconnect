@@ -1,5 +1,29 @@
 const messageBox = document.getElementById('message');
 
+let pendingEmail = null;
+const resendBox = document.getElementById('resend-box');
+const resendBtn = document.getElementById('resend-btn');
+
+function offerResend(email) {
+    pendingEmail = email;
+    resendBox.classList.remove('d-none');
+}
+
+resendBtn.addEventListener('click', async () => {
+    resendBtn.disabled = true;
+    try {
+        const data = await API.request('/api/auth/resend-verification', {
+            method: 'POST',
+            body: { email: pendingEmail }
+        });
+        showMessage(data.message, 'success');
+    } catch (error) {
+        showMessage(error.message, 'danger');
+    } finally {
+        resendBtn.disabled = false;
+    }
+});
+
 function showMessage(text, type) {
     // type is a Bootstrap colour: 'danger' (red), 'success' (green)
     messageBox.innerHTML = '';
@@ -27,41 +51,47 @@ function onSignedIn(data) {
 }
 // ---- Sign in ----
 document.getElementById('login-form').addEventListener('submit', async (event) => {
-    event.preventDefault();                       // stop the page from reloading
+    event.preventDefault();
     const form = event.target;
+    const email = document.getElementById('login-email').value.trim();
     setBusy(form, true);
     try {
         const data = await API.request('/api/auth/login', {
             method: 'POST',
-            body: {
-                email: document.getElementById('login-email').value.trim(),
-                password: document.getElementById('login-password').value
-            }
+            body: { email: email, password: document.getElementById('login-password').value }
         });
         onSignedIn(data);
     } catch (error) {
-        showMessage(error.message, 'danger');
+        const notVerified = error.code === 'EMAIL_NOT_VERIFIED';
+        showMessage(error.message, notVerified ? 'warning' : 'danger');
+        if (notVerified) offerResend(email);
     } finally {
         setBusy(form, false);
     }
 });
 
-// ---- Register ----
+//------register-------
 document.getElementById('register-form').addEventListener('submit', async (event) => {
     event.preventDefault();
     const form = event.target;
+    const email = document.getElementById('reg-email').value.trim();
     setBusy(form, true);
     try {
-        const data = await API.request('/api/auth/register', {
+        await API.request('/api/auth/register', {
             method: 'POST',
             body: {
                 name: document.getElementById('reg-name').value.trim(),
-                email: document.getElementById('reg-email').value.trim(),
+                email: email,
                 phone: document.getElementById('reg-phone').value.trim(),
                 password: document.getElementById('reg-password').value
             }
         });
-        onSignedIn(data);
+        form.reset();
+        showMessage('Account created. We sent a link to ' + email
+            + '. Open it to verify your email, then sign in. Check your spam folder too.', 'success');
+        offerResend(email);
+        document.getElementById('login-email').value = email;
+        bootstrap.Tab.getOrCreateInstance(document.getElementById('login-tab')).show();
     } catch (error) {
         showMessage(error.message, 'danger');
     } finally {
