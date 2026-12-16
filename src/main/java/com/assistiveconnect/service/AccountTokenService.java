@@ -10,7 +10,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import com.assistiveconnect.exception.TooManyRequestsException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -19,7 +18,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.HexFormat;
-
+import com.assistiveconnect.repository.UserRepository;
 
 @Service
 @RequiredArgsConstructor
@@ -29,6 +28,7 @@ public class AccountTokenService {
     private final AccountTokenRepository tokenRepository;
     private final ApplicationEventPublisher eventPublisher;
     private final SecureRandom random = new SecureRandom();
+    private final UserRepository userRepository;
 
     @Value("${app.base-url}")
     private String baseUrl;
@@ -51,16 +51,16 @@ public class AccountTokenService {
         eventPublisher.publishEvent(new VerificationEmailEvent(
                 user.getEmail(), baseUrl + "/verify.html?token=" + token));
     }
-    public void resendVerification(User user) {
-        if (user.isEmailVerified()) {
-            throw new IllegalArgumentException("Your email is already verified");
-        }
-        tokenRepository.findFirstByUserIdAndPurposeOrderByCreatedAtDesc(user.getId(), TokenPurpose.EMAIL_VERIFICATION)
-                .filter(t -> t.getCreatedAt().isAfter(Instant.now().minus(RESEND_COOLDOWN)))
-                .ifPresent(t -> {
-                    throw new TooManyRequestsException("Please wait a couple of minutes before asking for another email");
-                });
-        sendVerification(user);
+    // Does nothing, silently, if the email is unknown, already verified, or asked for too recently.
+// The caller gives the same answer in every case, so nobody can use this to find out who has an account.
+    public void resendVerification(String email) {
+        userRepository.findByEmail(email)
+                .filter(u -> !u.isEmailVerified())
+                .filter(u -> tokenRepository
+                        .findFirstByUserIdAndPurposeOrderByCreatedAtDesc(u.getId(), TokenPurpose.EMAIL_VERIFICATION)
+                        .filter(t -> t.getCreatedAt().isAfter(Instant.now().minus(RESEND_COOLDOWN)))
+                        .isEmpty())
+                .ifPresent(this::sendVerification);
     }
     public void verifyEmail(String token) {
         AccountToken accountToken = tokenRepository

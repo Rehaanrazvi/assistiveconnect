@@ -12,7 +12,7 @@ import org.springframework.web.bind.annotation.*;
 import com.assistiveconnect.dto.VerifyEmailRequest;
 import com.assistiveconnect.service.AccountTokenService;
 import java.util.Map;
-
+import com.assistiveconnect.dto.ResendVerificationRequest;
 /**
  * SRS API Requirements (section 8):
  *   POST /api/auth/register
@@ -26,8 +26,17 @@ public class AuthController {
     private final AuthService authService;
 
     @PostMapping("/register")
-    public ResponseEntity<AuthResponse> register(@Valid @RequestBody RegisterRequest request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(authService.register(request));
+    public ResponseEntity<Map<String, String>> register(@Valid @RequestBody RegisterRequest request) {
+        authService.register(request);
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(Map.of("message", "Account created. Check your email for a link to verify it, then sign in."));
+    }
+
+    @PostMapping("/resend-verification")
+    public ResponseEntity<Map<String, String>> resendVerification(@Valid @RequestBody ResendVerificationRequest request) {
+        accountTokenService.resendVerification(request.getEmail());
+        return ResponseEntity.ok(Map.of("message",
+                "If that email has an account waiting for verification, we have sent a new link. You can ask again in a couple of minutes."));
     }
 
     @PostMapping("/login")

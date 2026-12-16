@@ -55,7 +55,7 @@ public class JwtService {
         }
         if (userDetails instanceof User user) {
             Number uid = extractClaim(token, claims -> claims.get("uid", Number.class));
-            return uid != null && uid.longValue() == user.getId();
+            return user.isEmailVerified() && uid != null && uid.longValue() == user.getId();
         }
         return true;
     }
