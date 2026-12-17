@@ -11,12 +11,16 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.util.UUID;
-
+import com.assistiveconnect.entity.User;
+import com.assistiveconnect.repository.UserRepository;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import com.assistiveconnect.entity.Role;
+import static org.assertj.core.api.Assertions.assertThat;
+
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -29,22 +33,46 @@ class SecurityIntegrationTest {
     @Autowired
     private ObjectMapper objectMapper;
 
+    @Autowired
+    private UserRepository userRepository;
+
     // ---------- helpers ----------
 
     private String uniqueEmail() {
         return "user-" + UUID.randomUUID() + "@test.com";
     }
 
-    // Registers a new user and returns their JWT token
-    private String registerAndGetToken(String email) throws Exception {
+    private void register(String email) throws Exception {
         String body = """
-                {"name":"Test User","email":"%s","password":"password123","phone":"9999999999"}
-                """.formatted(email);
-        String response = mockMvc.perform(post("/api/auth/register")
+            {"name":"Test User","email":"%s","password":"password123","phone":"9999999999"}
+            """.formatted(email);
+        mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON).content(body))
-                .andExpect(status().is2xxSuccessful())
+                .andExpect(status().isCreated());
+    }
+
+    private void markVerified(String email) {
+        User user = userRepository.findByEmail(email).orElseThrow();
+        user.setEmailVerified(true);
+        userRepository.save(user);
+    }
+
+    private String login(String email) throws Exception {
+        String body = """
+            {"email":"%s","password":"password123"}
+            """.formatted(email);
+        String response = mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
         return objectMapper.readTree(response).get("token").asText();
+    }
+
+    // What the verification link does, then a normal sign-in
+    private String registerAndGetToken(String email) throws Exception {
+        register(email);
+        markVerified(email);
+        return login(email);
     }
 
     private String bearer(String token) {
@@ -76,22 +104,24 @@ class SecurityIntegrationTest {
 
     @Test
     void registration_alwaysCreatesNormalUser_evenIfAdminIsRequested() throws Exception {
+        String email = uniqueEmail();
         String body = """
-                {"name":"Sneaky","email":"%s","password":"password123","role":"ADMIN"}
-                """.formatted(uniqueEmail());
+            {"name":"Sneaky","email":"%s","password":"password123","role":"ADMIN"}
+            """.formatted(email);
         mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON).content(body))
-                .andExpect(status().is2xxSuccessful())
-                .andExpect(jsonPath("$.role").value("USER"));
+                .andExpect(status().isCreated());
+        assertThat(userRepository.findByEmail(email).orElseThrow().getRole()).isEqualTo(Role.USER);
     }
 
     @Test
-    void registration_withDuplicateEmail_isRejected() throws Exception {
+    void registration_withDuplicateVerifiedEmail_isRejected() throws Exception {
         String email = uniqueEmail();
-        registerAndGetToken(email);
+        registerAndGetToken(email);     // verified
+
         String body = """
-                {"name":"Again","email":"%s","password":"password123"}
-                """.formatted(email);
+            {"name":"Again","email":"%s","password":"password123"}
+            """.formatted(email);
         mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isBadRequest());
@@ -167,4 +197,62 @@ class SecurityIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(0));
     }
+
+
+    @Test
+    void registration_withUnverifiedEmail_replacesTheOldAccount() throws Exception {
+        String email = uniqueEmail();
+        register(email);          // someone who never verified
+        register(email);          // the real owner takes the email over
+        markVerified(email);
+        String token = login(email);
+
+        mockMvc.perform(get("/api/requests").header("Authorization", bearer(token)))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void registration_doesNotReturnAToken() throws Exception {
+        String body = """
+            {"name":"Test User","email":"%s","password":"password123"}
+            """.formatted(uniqueEmail());
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.token").doesNotExist());
+    }
+
+    @Test
+    void login_withUnverifiedEmail_isForbidden() throws Exception {
+        String email = uniqueEmail();
+        register(email);
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + email + "\",\"password\":\"password123\"}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("EMAIL_NOT_VERIFIED"));
+    }
+
+    @Test
+    void login_withWrongPassword_isUnauthorized_evenIfUnverified() throws Exception {
+        String email = uniqueEmail();
+        register(email);
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + email + "\",\"password\":\"wrong-password\"}"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void resendVerification_givesTheSameAnswerForAnyEmail() throws Exception {
+        mockMvc.perform(post("/api/auth/resend-verification")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + uniqueEmail() + "\"}"))
+                .andExpect(status().isOk());
+    }
+
+
+
+
+
 }

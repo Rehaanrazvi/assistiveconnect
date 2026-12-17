@@ -11,4 +11,5 @@ public interface EmergencyContactRepository extends JpaRepository<EmergencyConta
     List<EmergencyContact> findByUserId(Long userId);
 
     Optional<EmergencyContact> findByIdAndUserId(Long id, Long userId);
+    void deleteByUserId(Long userId);
 }

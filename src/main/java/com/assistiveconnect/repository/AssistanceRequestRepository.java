@@ -22,4 +22,6 @@ public interface AssistanceRequestRepository extends JpaRepository<AssistanceReq
     long countByStatus(RequestStatus status);
 
     long countByCaregiverIdAndStatus(Long caregiverId, RequestStatus status);
+
+    void deleteByRequesterId(Long requesterId);
 }

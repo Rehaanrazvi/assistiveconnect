@@ -8,4 +8,5 @@ import java.util.Optional;
 public interface AccessibilityProfileRepository extends JpaRepository<AccessibilityProfile, Long> {
 
     Optional<AccessibilityProfile> findByUserId(Long userId);
+    void deleteByUserId(Long userId);
 }

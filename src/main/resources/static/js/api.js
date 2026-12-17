@@ -59,7 +59,15 @@ const API = {
         }
 
         if (!response.ok) {
-            throw new Error(API.errorMessage(response.status, data));
+            // An expired or invalid session: clear it and go to the sign-in page
+            if (response.status === 401 && !path.startsWith('/api/auth/')) {
+                this.clearSession();
+                window.location.href = 'index.html';
+            }
+            const error = new Error(API.errorMessage(response.status, data));
+            error.status = response.status;
+            error.code = data && data.code;     // for example EMAIL_NOT_VERIFIED
+            throw error;
         }
         return data;
     },

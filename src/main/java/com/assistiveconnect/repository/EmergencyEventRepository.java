@@ -11,4 +11,5 @@ public interface EmergencyEventRepository extends JpaRepository<EmergencyEvent, 
     List<EmergencyEvent> findByUserIdOrderByTriggeredAtDesc(Long userId);
 
     Optional<EmergencyEvent> findByIdAndUserId(Long id, Long userId);
+    void deleteByUserId(Long userId);
 }
