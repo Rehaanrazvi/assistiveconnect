@@ -19,7 +19,12 @@ public class VerificationEmailListener {
     public void onRequested(VerificationEmailEvent event) {
         try {
             sender.send(null, event.email(), "Verify your AssistiveConnect email",
-                    "Open this link to verify your email. It expires in 24 hours:\n" + event.link());
+                    "Hello,\n\n"
+                            + "This email address was used to create an AssistiveConnect account. "
+                            + "To confirm it, open this link (it expires in 24 hours):\n\n"
+                            + event.link()
+                            + "\n\nIf you did not try to create an account, do not open the link. "
+                            + "Just ignore this email and nothing will happen.");
         } catch (Exception e) {
             log.error("Could not send verification email: {}", e.getMessage());
         }
