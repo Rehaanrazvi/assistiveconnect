@@ -21,6 +21,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.HexFormat;
+import org.springframework.security.crypto.password.PasswordEncoder;
 
 @Service
 @RequiredArgsConstructor
@@ -35,6 +36,7 @@ public class AccountTokenService {
     private final UserRepository userRepository;
     private final ApplicationEventPublisher eventPublisher;
     private final SecureRandom random = new SecureRandom();
+    private final PasswordEncoder passwordEncoder;
 
     @Value("${app.base-url}")
     private String baseUrl;
@@ -78,6 +80,17 @@ public class AccountTokenService {
                     eventPublisher.publishEvent(new PasswordResetEmailEvent(
                             u.getEmail(), baseUrl + "/reset-password.html?token=" + token));
                 });
+    }
+    public void resetPassword(String token, String newPassword) {
+        AccountToken accountToken = tokenRepository
+                .findByTokenHashAndPurpose(hash(token), TokenPurpose.PASSWORD_RESET)
+                .filter(t -> t.getUsedAt() == null && t.getExpiresAt().isAfter(Instant.now()))
+                .orElseThrow(() -> new IllegalArgumentException("This link is invalid or has expired"));
+
+        User user = accountToken.getUser();
+        user.setPassword(passwordEncoder.encode(newPassword));
+        user.setPasswordChangedAt(Instant.now());
+        accountToken.setUsedAt(Instant.now());
     }
 
     // ---------- shared helpers ----------

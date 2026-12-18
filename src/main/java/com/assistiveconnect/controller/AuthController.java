@@ -1,19 +1,15 @@
 package com.assistiveconnect.controller;
 
-import com.assistiveconnect.dto.AuthResponse;
-import com.assistiveconnect.dto.LoginRequest;
-import com.assistiveconnect.dto.RegisterRequest;
+import com.assistiveconnect.dto.*;
 import com.assistiveconnect.service.AuthService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-import com.assistiveconnect.dto.VerifyEmailRequest;
 import com.assistiveconnect.service.AccountTokenService;
 import java.util.Map;
-import com.assistiveconnect.dto.ForgotPasswordRequest;
-import com.assistiveconnect.dto.ResendVerificationRequest;
+
 /**
  * SRS API Requirements (section 8):
  *   POST /api/auth/register
@@ -58,5 +54,11 @@ public class AuthController {
         accountTokenService.requestPasswordReset(request.getEmail());
         return ResponseEntity.ok(Map.of("message",
                 "If that email has an account, we have sent a link to reset the password. It works for one hour."));
+    }
+
+    @PostMapping("/reset-password")
+    public ResponseEntity<Map<String, String>> resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
+        accountTokenService.resetPassword(request.getToken(), request.getNewPassword());
+        return ResponseEntity.ok(Map.of("message", "Password changed. You can sign in with the new password."));
     }
 }

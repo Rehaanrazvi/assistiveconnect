@@ -58,6 +58,9 @@ public class User implements UserDetails {
     @ColumnDefault("true")
     private boolean emailVerified;
 
+    // Sessions issued before this moment are no longer valid (set when the password changes)
+    private Instant passwordChangedAt;
+
     @PrePersist
     protected void onCreate() {
         this.createdAt = Instant.now();
