@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.*;
 import com.assistiveconnect.dto.VerifyEmailRequest;
 import com.assistiveconnect.service.AccountTokenService;
 import java.util.Map;
+import com.assistiveconnect.dto.ForgotPasswordRequest;
 import com.assistiveconnect.dto.ResendVerificationRequest;
 /**
  * SRS API Requirements (section 8):
@@ -50,5 +51,12 @@ public class AuthController {
     public ResponseEntity<Map<String, String>> verifyEmail(@Valid @RequestBody VerifyEmailRequest request) {
         accountTokenService.verifyEmail(request.getToken());
         return ResponseEntity.ok(Map.of("message", "Email verified"));
+    }
+
+    @PostMapping("/forgot-password")
+    public ResponseEntity<Map<String, String>> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
+        accountTokenService.requestPasswordReset(request.getEmail());
+        return ResponseEntity.ok(Map.of("message",
+                "If that email has an account, we have sent a link to reset the password. It works for one hour."));
     }
 }

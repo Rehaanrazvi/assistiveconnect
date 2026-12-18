@@ -20,7 +20,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import com.assistiveconnect.entity.Role;
 import static org.assertj.core.api.Assertions.assertThat;
-
+import com.assistiveconnect.entity.TokenPurpose;
+import com.assistiveconnect.repository.AccountTokenRepository;
+import java.util.List;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -35,6 +37,9 @@ class SecurityIntegrationTest {
 
     @Autowired
     private UserRepository userRepository;
+
+    @Autowired
+    private AccountTokenRepository tokenRepository;
 
     // ---------- helpers ----------
 
@@ -251,7 +256,46 @@ class SecurityIntegrationTest {
                 .andExpect(status().isOk());
     }
 
+    @Test
+    void forgotPassword_answersTheSameWhetherOrNotTheEmailExists() throws Exception {
+        String email = uniqueEmail();
+        registerAndGetToken(email);   // a verified account
 
+        String known = mockMvc.perform(post("/api/auth/forgot-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + email + "\"}"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        String unknown = mockMvc.perform(post("/api/auth/forgot-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + uniqueEmail() + "\"}"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(known).isEqualTo(unknown);
+    }
+
+    @Test
+    void forgotPassword_createsAResetTokenOnlyForVerifiedAccounts() throws Exception {
+        String verified = uniqueEmail();
+        registerAndGetToken(verified);
+        String unverified = uniqueEmail();
+        register(unverified);
+
+        for (String email : List.of(verified, unverified)) {
+            mockMvc.perform(post("/api/auth/forgot-password")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"email\":\"" + email + "\"}"))
+                    .andExpect(status().isOk());
+        }
+
+        Long verifiedId = userRepository.findByEmail(verified).orElseThrow().getId();
+        Long unverifiedId = userRepository.findByEmail(unverified).orElseThrow().getId();
+        assertThat(tokenRepository.findFirstByUserIdAndPurposeOrderByCreatedAtDesc(
+                verifiedId, TokenPurpose.PASSWORD_RESET)).isPresent();
+        assertThat(tokenRepository.findFirstByUserIdAndPurposeOrderByCreatedAtDesc(
+                unverifiedId, TokenPurpose.PASSWORD_RESET)).isEmpty();
+    }
 
 
 
