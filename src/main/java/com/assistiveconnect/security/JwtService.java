@@ -12,6 +12,8 @@ import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
 import java.util.Date;
 import java.util.function.Function;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 
 /**
  * Handles JWT creation and validation.
@@ -55,7 +57,15 @@ public class JwtService {
         }
         if (userDetails instanceof User user) {
             Number uid = extractClaim(token, claims -> claims.get("uid", Number.class));
-            return user.isEmailVerified() && uid != null && uid.longValue() == user.getId();
+            if (!user.isEmailVerified() || uid == null || uid.longValue() != user.getId()) {
+                return false;
+            }
+            // A password change signs out every older session
+            Instant changedAt = user.getPasswordChangedAt();
+            if (changedAt != null) {
+                Date issuedAt = extractClaim(token, Claims::getIssuedAt);
+                return !issuedAt.toInstant().isBefore(changedAt.truncatedTo(ChronoUnit.SECONDS));
+            }
         }
         return true;
     }

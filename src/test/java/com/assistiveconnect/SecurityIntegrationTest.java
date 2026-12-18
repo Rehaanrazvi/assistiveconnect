@@ -20,7 +20,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import com.assistiveconnect.entity.Role;
 import static org.assertj.core.api.Assertions.assertThat;
-
+import com.assistiveconnect.entity.TokenPurpose;
+import com.assistiveconnect.repository.AccountTokenRepository;
+import java.util.List;
+import com.assistiveconnect.entity.AccountToken;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.time.Instant;
+import java.util.HexFormat;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -35,6 +42,9 @@ class SecurityIntegrationTest {
 
     @Autowired
     private UserRepository userRepository;
+
+    @Autowired
+    private AccountTokenRepository tokenRepository;
 
     // ---------- helpers ----------
 
@@ -66,6 +76,18 @@ class SecurityIntegrationTest {
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
         return objectMapper.readTree(response).get("token").asText();
+    }
+    private void saveResetToken(String email, String rawToken, Instant expiresAt) throws Exception {
+        User user = userRepository.findByEmail(email).orElseThrow();
+        String hash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                .digest(rawToken.getBytes(StandardCharsets.UTF_8)));
+        tokenRepository.save(AccountToken.builder()
+                .user(user).tokenHash(hash).purpose(TokenPurpose.PASSWORD_RESET)
+                .expiresAt(expiresAt).build());
+    }
+
+    private String resetBody(String token, String newPassword) {
+        return "{\"token\":\"" + token + "\",\"newPassword\":\"" + newPassword + "\"}";
     }
 
     // What the verification link does, then a normal sign-in
@@ -251,8 +273,109 @@ class SecurityIntegrationTest {
                 .andExpect(status().isOk());
     }
 
+    @Test
+    void forgotPassword_answersTheSameWhetherOrNotTheEmailExists() throws Exception {
+        String email = uniqueEmail();
+        registerAndGetToken(email);   // a verified account
 
+        String known = mockMvc.perform(post("/api/auth/forgot-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + email + "\"}"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        String unknown = mockMvc.perform(post("/api/auth/forgot-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + uniqueEmail() + "\"}"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
 
+        assertThat(known).isEqualTo(unknown);
+    }
+
+    @Test
+    void forgotPassword_createsAResetTokenOnlyForVerifiedAccounts() throws Exception {
+        String verified = uniqueEmail();
+        registerAndGetToken(verified);
+        String unverified = uniqueEmail();
+        register(unverified);
+
+        for (String email : List.of(verified, unverified)) {
+            mockMvc.perform(post("/api/auth/forgot-password")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"email\":\"" + email + "\"}"))
+                    .andExpect(status().isOk());
+        }
+
+        Long verifiedId = userRepository.findByEmail(verified).orElseThrow().getId();
+        Long unverifiedId = userRepository.findByEmail(unverified).orElseThrow().getId();
+        assertThat(tokenRepository.findFirstByUserIdAndPurposeOrderByCreatedAtDesc(
+                verifiedId, TokenPurpose.PASSWORD_RESET)).isPresent();
+        assertThat(tokenRepository.findFirstByUserIdAndPurposeOrderByCreatedAtDesc(
+                unverifiedId, TokenPurpose.PASSWORD_RESET)).isEmpty();
+    }
+    @Test
+    void resetPassword_withValidLink_changesPasswordAndSignsOutOldSessions() throws Exception {
+        String email = uniqueEmail();
+        String oldSession = registerAndGetToken(email);
+        saveResetToken(email, "reset-token-1", Instant.now().plusSeconds(3600));
+        Thread.sleep(1100);   // sessions are timed to the second
+
+        mockMvc.perform(post("/api/auth/reset-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(resetBody("reset-token-1", "newPassword456")))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/requests").header("Authorization", bearer(oldSession)))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + email + "\",\"password\":\"password123\"}"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + email + "\",\"password\":\"newPassword456\"}"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void resetPassword_linkWorksOnlyOnce() throws Exception {
+        String email = uniqueEmail();
+        registerAndGetToken(email);
+        saveResetToken(email, "reset-token-2", Instant.now().plusSeconds(3600));
+
+        mockMvc.perform(post("/api/auth/reset-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(resetBody("reset-token-2", "newPassword456")))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/auth/reset-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(resetBody("reset-token-2", "anotherPassword789")))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void resetPassword_withExpiredLink_isRejected() throws Exception {
+        String email = uniqueEmail();
+        registerAndGetToken(email);
+        saveResetToken(email, "reset-token-3", Instant.now().minusSeconds(60));
+
+        mockMvc.perform(post("/api/auth/reset-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(resetBody("reset-token-3", "newPassword456")))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void resetPassword_withShortPassword_isRejected() throws Exception {
+        String email = uniqueEmail();
+        registerAndGetToken(email);
+        saveResetToken(email, "reset-token-4", Instant.now().plusSeconds(3600));
+
+        mockMvc.perform(post("/api/auth/reset-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(resetBody("reset-token-4", "short")))
+                .andExpect(status().isBadRequest());
+    }
 
 
 }

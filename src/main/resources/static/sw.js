@@ -26,7 +26,8 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
     const url = new URL(event.request.url);
     // Only handle our own GET requests for pages and files, never the API
-    if (event.request.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/api/')) {
+    if (event.request.method !== 'GET' || url.origin !== location.origin
+        || url.pathname.startsWith('/api/') || url.searchParams.has('token')) {
         return;
     }
     // Network first, so you always get the newest files; fall back to the saved copy if offline
