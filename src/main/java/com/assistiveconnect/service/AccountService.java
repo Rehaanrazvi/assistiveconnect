@@ -18,6 +18,7 @@ public class AccountService {
     private final NotificationRepository notificationRepository;
     private final AssistanceRequestRepository requestRepository;
     private final AccountTokenRepository tokenRepository;
+    private final CareConnectionRepository connectionRepository;
 
     public void deleteAccount(User user) {
         Long id = user.getId();
@@ -27,6 +28,8 @@ public class AccountService {
         contactRepository.deleteByUserId(id);
         profileRepository.deleteByUserId(id);
         requestRepository.deleteByRequesterId(id);
+        connectionRepository.deleteByUserId(id);
+        connectionRepository.deleteByCaregiverId(id);
         userRepository.delete(user);
         // Hibernate runs inserts before deletes, so flush now to free the email first
         userRepository.flush();
