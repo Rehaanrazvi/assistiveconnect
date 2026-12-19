@@ -60,6 +60,7 @@ sosBtn.addEventListener('click', async () => {
         showMessage('SOS sent ' + where + '. Event #' + event.id + '.', 'success');
         loadSosHistory();
         loadNotifications();
+        setTimeout(loadNotifications, 4000);   // refresh once more so SENT/FAILED shows after the background send
     } catch (error) {
         showMessage(error.message, 'danger');
     } finally {
@@ -369,7 +370,6 @@ async function loadNotifications() {
             head.className = 'small text-muted';
             head.textContent = formatTime(n.createdAt) + ' · to ' + n.recipient
                 + (n.status ? ' · ' + n.status : '');
-            setTimeout(loadNotifications, 4000);
             const body = document.createElement('div');
             body.textContent = n.message;
             li.appendChild(head);
