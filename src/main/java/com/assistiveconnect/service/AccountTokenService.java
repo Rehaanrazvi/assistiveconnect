@@ -22,6 +22,7 @@ import java.time.Instant;
 import java.util.Base64;
 import java.util.HexFormat;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import com.assistiveconnect.security.LoginAttemptLimiter;
 
 @Service
 @RequiredArgsConstructor
@@ -37,6 +38,7 @@ public class AccountTokenService {
     private final ApplicationEventPublisher eventPublisher;
     private final SecureRandom random = new SecureRandom();
     private final PasswordEncoder passwordEncoder;
+    private final LoginAttemptLimiter loginAttemptLimiter;
 
     @Value("${app.base-url}")
     private String baseUrl;
@@ -91,6 +93,7 @@ public class AccountTokenService {
         user.setPassword(passwordEncoder.encode(newPassword));
         user.setPasswordChangedAt(Instant.now());
         accountToken.setUsedAt(Instant.now());
+        loginAttemptLimiter.clear(user.getEmail());
     }
 
     // ---------- shared helpers ----------

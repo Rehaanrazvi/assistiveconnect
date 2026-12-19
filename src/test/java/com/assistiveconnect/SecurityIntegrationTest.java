@@ -28,6 +28,8 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Instant;
 import java.util.HexFormat;
+import org.springframework.test.web.servlet.ResultActions;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -88,6 +90,11 @@ class SecurityIntegrationTest {
 
     private String resetBody(String token, String newPassword) {
         return "{\"token\":\"" + token + "\",\"newPassword\":\"" + newPassword + "\"}";
+    }
+    private ResultActions loginAttempt(String email, String password) throws Exception {
+        return mockMvc.perform(post("/api/auth/login")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"" + email + "\",\"password\":\"" + password + "\"}"));
     }
 
     // What the verification link does, then a normal sign-in
@@ -376,6 +383,35 @@ class SecurityIntegrationTest {
                         .content(resetBody("reset-token-4", "short")))
                 .andExpect(status().isBadRequest());
     }
+    @Test
+    void login_isBlockedAfterFiveWrongPasswords() throws Exception {
+        String email = uniqueEmail();
+        registerAndGetToken(email);
 
+        for (int i = 0; i < 5; i++) {
+            loginAttempt(email, "wrong-password").andExpect(status().isUnauthorized());
+        }
+        // even the right password is refused while locked
+        loginAttempt(email, "password123")
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().exists("Retry-After"));
+    }
+
+    @Test
+    void passwordReset_liftsTheLoginLockout() throws Exception {
+        String email = uniqueEmail();
+        registerAndGetToken(email);
+        for (int i = 0; i < 5; i++) {
+            loginAttempt(email, "wrong-password").andExpect(status().isUnauthorized());
+        }
+
+        saveResetToken(email, "reset-token-5", Instant.now().plusSeconds(3600));
+        mockMvc.perform(post("/api/auth/reset-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(resetBody("reset-token-5", "newPassword456")))
+                .andExpect(status().isOk());
+
+        loginAttempt(email, "newPassword456").andExpect(status().isOk());
+    }
 
 }

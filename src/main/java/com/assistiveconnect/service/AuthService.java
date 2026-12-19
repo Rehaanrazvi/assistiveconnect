@@ -14,6 +14,9 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.assistiveconnect.exception.EmailNotVerifiedException;
+import com.assistiveconnect.exception.TooManyRequestsException;
+import com.assistiveconnect.security.LoginAttemptLimiter;
+import org.springframework.security.authentication.BadCredentialsException;
 /**
  * Implements FR-01 (register) and FR-02 (authenticate).
  */
@@ -27,6 +30,7 @@ public class AuthService {
     private final AuthenticationManager authenticationManager;
     private final AccountTokenService accountTokenService;
     private final AccountService accountService;
+    private final LoginAttemptLimiter loginAttemptLimiter;
 
     @Transactional
     public void register(RegisterRequest request) {
@@ -52,10 +56,23 @@ public class AuthService {
     }
 
     public AuthResponse login(LoginRequest request) {
-        // A wrong password stops here, so nobody can probe verification status without it
-        authenticationManager.authenticate(
-                new UsernamePasswordAuthenticationToken(request.getEmail(), request.getPassword())
-        );
+        long wait = loginAttemptLimiter.secondsUntilAllowed(request.getEmail());
+        if (wait > 0) {
+            long minutes = (wait + 59) / 60;
+            throw new TooManyRequestsException(
+                    "Too many wrong passwords. Please try again in about " + minutes
+                            + (minutes == 1 ? " minute" : " minutes") + ", or reset your password.",
+                    wait);
+        }
+
+        try {
+            authenticationManager.authenticate(
+                    new UsernamePasswordAuthenticationToken(request.getEmail(), request.getPassword()));
+        } catch (BadCredentialsException e) {
+            loginAttemptLimiter.recordFailure(request.getEmail());
+            throw e;
+        }
+        loginAttemptLimiter.clear(request.getEmail());
 
         User user = userRepository.findByEmail(request.getEmail())
                 .orElseThrow(() -> new IllegalArgumentException("Invalid email or password"));
