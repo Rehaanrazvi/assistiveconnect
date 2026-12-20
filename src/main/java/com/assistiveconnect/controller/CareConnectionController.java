@@ -12,6 +12,8 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import com.assistiveconnect.dto.InvitationResponse;
+
 
 @RestController
 @RequestMapping("/api/connections")
@@ -30,5 +32,20 @@ public class CareConnectionController {
             @AuthenticationPrincipal User user,
             @Valid @RequestBody InviteCaregiverRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(connectionService.invite(user, request.getContactId()));
+    }
+
+    @GetMapping("/invitations")
+    public ResponseEntity<List<InvitationResponse>> myInvitations(@AuthenticationPrincipal User user) {
+        return ResponseEntity.ok(connectionService.getInvitationsFor(user));
+    }
+
+    @PostMapping("/{id}/accept")
+    public ResponseEntity<CareConnectionResponse> accept(@AuthenticationPrincipal User user, @PathVariable Long id) {
+        return ResponseEntity.ok(connectionService.accept(user, id));
+    }
+
+    @PostMapping("/{id}/decline")
+    public ResponseEntity<CareConnectionResponse> decline(@AuthenticationPrincipal User user, @PathVariable Long id) {
+        return ResponseEntity.ok(connectionService.decline(user, id));
     }
 }

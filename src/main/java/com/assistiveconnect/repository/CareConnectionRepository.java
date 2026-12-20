@@ -31,4 +31,7 @@ public interface CareConnectionRepository extends JpaRepository<CareConnection, 
 
     // How many invitations this user sent since the given time
     long countByUserIdAndInvitedAtAfter(Long userId, Instant since);
+
+    // Find an invitation by id, but only if it was sent to this email
+    Optional<CareConnection> findByIdAndInviteeEmailIgnoreCase(Long id, String inviteeEmail);
 }

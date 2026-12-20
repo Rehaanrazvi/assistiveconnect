@@ -19,6 +19,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
+import com.assistiveconnect.dto.InvitationResponse;
 
 @Service
 @RequiredArgsConstructor
@@ -85,5 +86,44 @@ public class CareConnectionService {
         CareConnection saved = connectionRepository.save(connection);
         eventPublisher.publishEvent(new CaregiverInvitationEvent(email, user.getName(), baseUrl + "/index.html"));
         return new CareConnectionResponse(saved);
+    }
+    @Transactional(readOnly = true)
+    public List<InvitationResponse> getInvitationsFor(User caregiver) {
+        Instant now = Instant.now();
+        return connectionRepository
+                .findByInviteeEmailIgnoreCaseAndStatusOrderByCreatedAtDesc(caregiver.getEmail(), ConnectionStatus.PENDING)
+                .stream()
+                .filter(c -> c.getExpiresAt().isAfter(now))
+                .map(InvitationResponse::new)
+                .toList();
+    }
+
+    public CareConnectionResponse accept(User caregiver, Long connectionId) {
+        CareConnection connection = findOpenInvitation(caregiver, connectionId);
+        connection.setCaregiver(caregiver);
+        connection.setStatus(ConnectionStatus.ACCEPTED);
+        connection.setRespondedAt(Instant.now());
+        return new CareConnectionResponse(connectionRepository.save(connection));
+    }
+
+    public CareConnectionResponse decline(User caregiver, Long connectionId) {
+        CareConnection connection = findOpenInvitation(caregiver, connectionId);
+        connection.setStatus(ConnectionStatus.DECLINED);
+        connection.setRespondedAt(Instant.now());
+        return new CareConnectionResponse(connectionRepository.save(connection));
+    }
+
+    // The invitation must be addressed to this person's email, still waiting, and not expired
+    private CareConnection findOpenInvitation(User caregiver, Long connectionId) {
+        CareConnection connection = connectionRepository
+                .findByIdAndInviteeEmailIgnoreCase(connectionId, caregiver.getEmail())
+                .orElseThrow(() -> new IllegalArgumentException("Invitation not found"));
+        if (connection.getStatus() != ConnectionStatus.PENDING) {
+            throw new IllegalArgumentException("This invitation has already been answered");
+        }
+        if (connection.getExpiresAt().isBefore(Instant.now())) {
+            throw new IllegalArgumentException("This invitation has expired. Ask the person to invite you again.");
+        }
+        return connection;
     }
 }

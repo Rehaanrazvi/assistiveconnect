@@ -30,6 +30,9 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import com.assistiveconnect.dto.InvitationResponse;
+import  java.util.List;
+
 
 @ExtendWith(MockitoExtension.class)
 class CareConnectionServiceTest {
@@ -45,6 +48,14 @@ class CareConnectionServiceTest {
     private CareConnectionService service;
 
     private final User asha = User.builder().id(1L).name("Asha").email("asha@test.com").build();
+
+    private final User ravi = User.builder().id(2L).name("Ravi").email("ravi@test.com").build();
+
+    private CareConnection pendingForRavi(Duration expiresIn) {
+        return CareConnection.builder()
+                .id(7L).user(asha).inviteeEmail("ravi@test.com").status(ConnectionStatus.PENDING)
+                .invitedAt(Instant.now()).expiresAt(Instant.now().plus(expiresIn)).build();
+    }
 
     @BeforeEach
     void setUp() {
@@ -160,5 +171,81 @@ class CareConnectionServiceTest {
         assertThatThrownBy(() -> service.invite(asha, 5L))
                 .isInstanceOf(TooManyRequestsException.class);
         verify(connectionRepository, never()).save(any());
+    }
+
+    @Test
+    void invitations_listsOnlyThoseNotExpired() {
+        when(connectionRepository.findByInviteeEmailIgnoreCaseAndStatusOrderByCreatedAtDesc(
+                "ravi@test.com", ConnectionStatus.PENDING))
+                .thenReturn(List.of(pendingForRavi(Duration.ofDays(3)), pendingForRavi(Duration.ofDays(-1))));
+
+        List<InvitationResponse> result = service.getInvitationsFor(ravi);
+
+        assertThat(result).hasSize(1);
+        assertThat(result.get(0).getInviterName()).isEqualTo("Asha");
+    }
+
+    @Test
+    void accept_linksTheCaregiver() {
+        CareConnection connection = pendingForRavi(Duration.ofDays(3));
+        when(connectionRepository.findByIdAndInviteeEmailIgnoreCase(7L, "ravi@test.com"))
+                .thenReturn(Optional.of(connection));
+        when(connectionRepository.save(any(CareConnection.class))).thenAnswer(returnsFirstArg());
+
+        CareConnectionResponse response = service.accept(ravi, 7L);
+
+        assertThat(response.getStatus()).isEqualTo(ConnectionStatus.ACCEPTED);
+        assertThat(connection.getCaregiver()).isSameAs(ravi);
+        assertThat(connection.getRespondedAt()).isNotNull();
+    }
+
+    @Test
+    void accept_invitationForSomeoneElse_isNotFound() {
+        when(connectionRepository.findByIdAndInviteeEmailIgnoreCase(7L, "ravi@test.com"))
+                .thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.accept(ravi, 7L))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Invitation not found");
+        verify(connectionRepository, never()).save(any());
+    }
+
+    @Test
+    void accept_expiredInvitation_isRejected() {
+        CareConnection connection = pendingForRavi(Duration.ofDays(-1));
+        when(connectionRepository.findByIdAndInviteeEmailIgnoreCase(7L, "ravi@test.com"))
+                .thenReturn(Optional.of(connection));
+
+        assertThatThrownBy(() -> service.accept(ravi, 7L))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("expired");
+        assertThat(connection.getStatus()).isEqualTo(ConnectionStatus.PENDING);
+        verify(connectionRepository, never()).save(any());
+    }
+
+    @Test
+    void accept_alreadyAnswered_isRejected() {
+        CareConnection connection = pendingForRavi(Duration.ofDays(3));
+        connection.setStatus(ConnectionStatus.ACCEPTED);
+        when(connectionRepository.findByIdAndInviteeEmailIgnoreCase(7L, "ravi@test.com"))
+                .thenReturn(Optional.of(connection));
+
+        assertThatThrownBy(() -> service.accept(ravi, 7L))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("already been answered");
+    }
+
+    @Test
+    void decline_marksDeclined_andLinksNoCaregiver() {
+        CareConnection connection = pendingForRavi(Duration.ofDays(3));
+        when(connectionRepository.findByIdAndInviteeEmailIgnoreCase(7L, "ravi@test.com"))
+                .thenReturn(Optional.of(connection));
+        when(connectionRepository.save(any(CareConnection.class))).thenAnswer(returnsFirstArg());
+
+        service.decline(ravi, 7L);
+
+        assertThat(connection.getStatus()).isEqualTo(ConnectionStatus.DECLINED);
+        assertThat(connection.getCaregiver()).isNull();
+        assertThat(connection.getRespondedAt()).isNotNull();
     }
 }
