@@ -112,6 +112,38 @@ class SecurityIntegrationTest {
                 .content("{\"contactId\":" + contactId + "}"));
     }
 
+    // A signed-in caregiver. Registration always creates a USER, so promote first, then sign in
+    private String registerCaregiverAndGetToken(String email) throws Exception {
+        register(email);
+        markVerified(email);
+        User user = userRepository.findByEmail(email).orElseThrow();
+        user.setRole(Role.CAREGIVER);
+        userRepository.save(user);
+        return login(email);
+    }
+
+    private long createRequest(String token, String description) throws Exception {
+        String response = mockMvc.perform(post("/api/requests")
+                        .header("Authorization", bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"category\":\"Mobility\",\"description\":\"" + description + "\"}"))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        return objectMapper.readTree(response).get("id").asLong();
+    }
+
+    // The user invites the caregiver's email and the caregiver accepts
+    private void connect(String userToken, String caregiverEmail, String caregiverToken) throws Exception {
+        long contactId = addContact(userToken,
+                "{\"name\":\"Ravi\",\"phone\":\"9999999999\",\"email\":\"" + caregiverEmail + "\"}");
+        invite(userToken, contactId).andExpect(status().isCreated());
+        String list = mockMvc.perform(get("/api/connections/invitations").header("Authorization", bearer(caregiverToken)))
+                .andReturn().getResponse().getContentAsString();
+        long connectionId = objectMapper.readTree(list).get(0).get("id").asLong();
+        mockMvc.perform(post("/api/connections/" + connectionId + "/accept").header("Authorization", bearer(caregiverToken)))
+                .andExpect(status().isOk());
+    }
+
     // What the verification link does, then a normal sign-in
     private String registerAndGetToken(String email) throws Exception {
         register(email);
@@ -462,5 +494,39 @@ class SecurityIntegrationTest {
         invite(tokenB, contactOfA)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("Emergency contact not found"));
+    }
+
+    @Test
+    void caregiver_seesAndAcceptsOnlyRequestsFromConnectedUsers() throws Exception {
+        String ashaToken = registerAndGetToken(uniqueEmail());
+        String strangerToken = registerAndGetToken(uniqueEmail());
+        String raviEmail = uniqueEmail();
+        String raviToken = registerCaregiverAndGetToken(raviEmail);
+        connect(ashaToken, raviEmail, raviToken);
+
+        long ashaRequest = createRequest(ashaToken, "Asha needs help");
+        createRequest(strangerToken, "Stranger needs help");
+
+        mockMvc.perform(get("/api/caregiver/requests/pending").header("Authorization", bearer(raviToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].description").value("Asha needs help"));
+
+        mockMvc.perform(post("/api/caregiver/requests/" + ashaRequest + "/accept")
+                        .header("Authorization", bearer(raviToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ASSIGNED"));
+    }
+
+    @Test
+    void caregiver_cannotAcceptRequestFromUnconnectedUser() throws Exception {
+        String strangerToken = registerAndGetToken(uniqueEmail());
+        String raviToken = registerCaregiverAndGetToken(uniqueEmail());
+        long requestId = createRequest(strangerToken, "Stranger needs help");
+
+        mockMvc.perform(post("/api/caregiver/requests/" + requestId + "/accept")
+                        .header("Authorization", bearer(raviToken)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Request not found"));
     }
 }

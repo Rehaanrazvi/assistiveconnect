@@ -4,6 +4,7 @@ import com.assistiveconnect.entity.AssistanceRequest;
 import com.assistiveconnect.entity.RequestStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -24,4 +25,10 @@ public interface AssistanceRequestRepository extends JpaRepository<AssistanceReq
     long countByCaregiverIdAndStatus(Long caregiverId, RequestStatus status);
 
     void deleteByRequesterId(Long requesterId);
+
+    // Requests with this status, but only from the given users
+    List<AssistanceRequest> findByStatusAndRequesterIdInOrderByCreatedAtAsc(RequestStatus status, Collection<Long> requesterIds);
+
+    long countByStatusAndRequesterIdIn(RequestStatus status, Collection<Long> requesterIds);
+
 }

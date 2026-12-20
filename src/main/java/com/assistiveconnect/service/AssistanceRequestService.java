@@ -12,6 +12,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import com.assistiveconnect.entity.ConnectionStatus;
+import com.assistiveconnect.repository.CareConnectionRepository;
+
 
 @Service
 @RequiredArgsConstructor
@@ -21,6 +24,7 @@ public class AssistanceRequestService {
     private final AssistanceRequestRepository requestRepository;
     private final AccessibilityProfileRepository profileRepository;
     private final EmergencyContactRepository contactRepository;
+    private final CareConnectionRepository connectionRepository;
     // ---------- USER side ----------
 
     public AssistanceRequestResponse create(User currentUser, AssistanceRequestCreate req) {
@@ -53,8 +57,12 @@ public class AssistanceRequestService {
     // ---------- CAREGIVER side ----------
 
     @Transactional(readOnly = true)
-    public List<AssistanceRequestResponse> getPendingRequests() {
-        return requestRepository.findByStatusOrderByCreatedAtAsc(RequestStatus.PENDING)
+    public List<AssistanceRequestResponse> getPendingRequests(User caregiver) {
+        List<Long> userIds = connectedUserIds(caregiver);
+        if (userIds.isEmpty()) {
+            return List.of();
+        }
+        return requestRepository.findByStatusAndRequesterIdInOrderByCreatedAtAsc(RequestStatus.PENDING, userIds)
                 .stream().map(AssistanceRequestResponse::new).toList();
     }
 
@@ -66,8 +74,11 @@ public class AssistanceRequestService {
 
     @Transactional(readOnly = true)
     public CaregiverDashboardResponse getDashboard(User caregiver) {
+        List<Long> userIds = connectedUserIds(caregiver);
+        long pending = userIds.isEmpty() ? 0
+                : requestRepository.countByStatusAndRequesterIdIn(RequestStatus.PENDING, userIds);
         return new CaregiverDashboardResponse(
-                requestRepository.countByStatus(RequestStatus.PENDING),
+                pending,
                 requestRepository.countByCaregiverIdAndStatus(caregiver.getId(), RequestStatus.ASSIGNED),
                 requestRepository.countByCaregiverIdAndStatus(caregiver.getId(), RequestStatus.IN_PROGRESS),
                 requestRepository.countByCaregiverIdAndStatus(caregiver.getId(), RequestStatus.COMPLETED)
@@ -77,6 +88,13 @@ public class AssistanceRequestService {
     public AssistanceRequestResponse accept(User caregiver, Long requestId) {
         AssistanceRequest request = requestRepository.findById(requestId)
                 .orElseThrow(() -> new IllegalArgumentException("Request not found"));
+
+        // Only a caregiver that this user has accepted may take the request
+        boolean connected = connectionRepository.existsByUserIdAndCaregiverIdAndStatus(
+                request.getRequester().getId(), caregiver.getId(), ConnectionStatus.ACCEPTED);
+        if (!connected) {
+            throw new IllegalArgumentException("Request not found");
+        }
 
         if (request.getStatus() != RequestStatus.PENDING) {
             throw new IllegalArgumentException("This request is no longer available");
@@ -118,5 +136,11 @@ public class AssistanceRequestService {
                 .stream().map(EmergencyContactResponse::new).toList();
 
         return new RequesterDetailsResponse(requester.getName(), requester.getPhone(), profile, contacts);
+    }
+
+    // Ids of the users who have accepted this person as their caregiver
+    private List<Long> connectedUserIds(User caregiver) {
+        return connectionRepository.findByCaregiverIdAndStatus(caregiver.getId(), ConnectionStatus.ACCEPTED)
+                .stream().map(c -> c.getUser().getId()).toList();
     }
 }

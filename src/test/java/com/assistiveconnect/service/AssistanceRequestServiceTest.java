@@ -24,6 +24,12 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import com.assistiveconnect.entity.CareConnection;
+import com.assistiveconnect.entity.ConnectionStatus;
+import com.assistiveconnect.repository.CareConnectionRepository;
+import java.util.List;
+import static org.mockito.Mockito.verifyNoInteractions;
+
 
 @ExtendWith(MockitoExtension.class)
 class AssistanceRequestServiceTest {
@@ -34,6 +40,9 @@ class AssistanceRequestServiceTest {
     private AccessibilityProfileRepository profileRepository;
     @Mock
     private EmergencyContactRepository contactRepository;
+
+    @Mock
+    private CareConnectionRepository connectionRepository;
 
     @InjectMocks
     private AssistanceRequestService service;
@@ -114,6 +123,8 @@ class AssistanceRequestServiceTest {
 
     @Test
     void accept_pendingRequest_isAssignedToCaregiver() {
+        when(connectionRepository.existsByUserIdAndCaregiverIdAndStatus(1L, 2L, ConnectionStatus.ACCEPTED))
+                .thenReturn(true);
         when(requestRepository.findById(10L)).thenReturn(Optional.of(request(RequestStatus.PENDING, false)));
         when(requestRepository.save(any(AssistanceRequest.class))).thenAnswer(i -> i.getArgument(0));
 
@@ -125,6 +136,8 @@ class AssistanceRequestServiceTest {
 
     @Test
     void accept_alreadyAssignedRequest_isRejected() {
+        when(connectionRepository.existsByUserIdAndCaregiverIdAndStatus(1L, 2L, ConnectionStatus.ACCEPTED))
+                .thenReturn(true);
         when(requestRepository.findById(10L)).thenReturn(Optional.of(request(RequestStatus.ASSIGNED, true)));
 
         assertThatThrownBy(() -> service.accept(caregiver, 10L))
@@ -186,5 +199,40 @@ class AssistanceRequestServiceTest {
                 .hasMessage("Details are only available for active requests");
         verify(profileRepository, never()).findByUserId(any());
         verify(contactRepository, never()).findByUserId(any());
+    }
+    @Test
+    void accept_requestFromUnconnectedUser_isNotFound() {
+        when(requestRepository.findById(10L)).thenReturn(Optional.of(request(RequestStatus.PENDING, false)));
+        when(connectionRepository.existsByUserIdAndCaregiverIdAndStatus(1L, 2L, ConnectionStatus.ACCEPTED))
+                .thenReturn(false);
+
+        assertThatThrownBy(() -> service.accept(caregiver, 10L))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Request not found");
+        verify(requestRepository, never()).save(any());
+    }
+
+    @Test
+    void pending_showsOnlyRequestsFromConnectedUsers() {
+        CareConnection accepted = CareConnection.builder()
+                .user(requester).caregiver(caregiver).status(ConnectionStatus.ACCEPTED).build();
+        when(connectionRepository.findByCaregiverIdAndStatus(2L, ConnectionStatus.ACCEPTED))
+                .thenReturn(List.of(accepted));
+        when(requestRepository.findByStatusAndRequesterIdInOrderByCreatedAtAsc(RequestStatus.PENDING, List.of(1L)))
+                .thenReturn(List.of(request(RequestStatus.PENDING, false)));
+
+        List<AssistanceRequestResponse> result = service.getPendingRequests(caregiver);
+
+        assertThat(result).hasSize(1);
+        assertThat(result.get(0).getRequesterName()).isEqualTo("Asha");
+    }
+
+    @Test
+    void pending_withNoConnections_isEmpty_andDoesNotQueryRequests() {
+        when(connectionRepository.findByCaregiverIdAndStatus(2L, ConnectionStatus.ACCEPTED))
+                .thenReturn(List.of());
+
+        assertThat(service.getPendingRequests(caregiver)).isEmpty();
+        verifyNoInteractions(requestRepository);
     }
 }
