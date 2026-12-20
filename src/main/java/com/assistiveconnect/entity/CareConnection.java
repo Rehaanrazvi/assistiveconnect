@@ -47,6 +47,10 @@ public class CareConnection {
     @Column(nullable = false)
     private Instant expiresAt;
 
+    // When the latest invitation email was sent (used for the 24-hour cooldown and the daily limit)
+    @Column(nullable = false)
+    private Instant invitedAt;
+
     private Instant respondedAt;
 
     @Column(nullable = false, updatable = false)
@@ -55,6 +59,9 @@ public class CareConnection {
     @PrePersist
     protected void onCreate() {
         this.createdAt = Instant.now();
+        if (this.invitedAt == null) {
+            this.invitedAt = this.createdAt;
+        }
         normalizeEmail();
     }
 

@@ -96,6 +96,21 @@ class SecurityIntegrationTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"email\":\"" + email + "\",\"password\":\"" + password + "\"}"));
     }
+    private long addContact(String token, String contactJson) throws Exception {
+        String response = mockMvc.perform(post("/api/contacts")
+                        .header("Authorization", bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON).content(contactJson))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        return objectMapper.readTree(response).get("id").asLong();
+    }
+
+    private org.springframework.test.web.servlet.ResultActions invite(String token, long contactId) throws Exception {
+        return mockMvc.perform(post("/api/connections/invite")
+                .header("Authorization", bearer(token))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"contactId\":" + contactId + "}"));
+    }
 
     // What the verification link does, then a normal sign-in
     private String registerAndGetToken(String email) throws Exception {
@@ -413,5 +428,39 @@ class SecurityIntegrationTest {
 
         loginAttempt(email, "newPassword456").andExpect(status().isOk());
     }
+    @Test
+    void invitingAContact_createsOneInvitation_andARepeatIsRefused() throws Exception {
+        String token = registerAndGetToken(uniqueEmail());
+        long contactId = addContact(token,
+                "{\"name\":\"Ravi\",\"phone\":\"9999999999\",\"email\":\"" + uniqueEmail() + "\"}");
 
+        invite(token, contactId)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("PENDING"));
+        invite(token, contactId).andExpect(status().isBadRequest());
+
+        mockMvc.perform(get("/api/connections").header("Authorization", bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1));
+    }
+
+    @Test
+    void invitingAContactWithoutEmail_isRefused() throws Exception {
+        String token = registerAndGetToken(uniqueEmail());
+        long contactId = addContact(token, "{\"name\":\"Meena\",\"phone\":\"9999999999\"}");
+
+        invite(token, contactId).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void cannotInviteUsingAnotherUsersContact() throws Exception {
+        String tokenA = registerAndGetToken(uniqueEmail());
+        String tokenB = registerAndGetToken(uniqueEmail());
+        long contactOfA = addContact(tokenA,
+                "{\"name\":\"Ravi\",\"phone\":\"9999999999\",\"email\":\"" + uniqueEmail() + "\"}");
+
+        invite(tokenB, contactOfA)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Emergency contact not found"));
+    }
 }
