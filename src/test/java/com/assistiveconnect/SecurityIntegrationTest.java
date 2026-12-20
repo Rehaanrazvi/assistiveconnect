@@ -30,6 +30,12 @@ import java.time.Instant;
 import java.util.HexFormat;
 import org.springframework.test.web.servlet.ResultActions;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -528,5 +534,34 @@ class SecurityIntegrationTest {
                         .header("Authorization", bearer(raviToken)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("Request not found"));
+    }
+    private int acceptStatus(String caregiverToken, long requestId) throws Exception {
+        return mockMvc.perform(post("/api/caregiver/requests/" + requestId + "/accept")
+                        .header("Authorization", bearer(caregiverToken)))
+                .andReturn().getResponse().getStatus();
+    }
+
+    @Test
+    void twoCaregiversAcceptingTheSameRequest_onlyOneWins() throws Exception {
+        String ashaToken = registerAndGetToken(uniqueEmail());
+        String email1 = uniqueEmail();
+        String email2 = uniqueEmail();
+        String token1 = registerCaregiverAndGetToken(email1);
+        String token2 = registerCaregiverAndGetToken(email2);
+        connect(ashaToken, email1, token1);
+        connect(ashaToken, email2, token2);
+        long requestId = createRequest(ashaToken, "Needs help right now");
+
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        CountDownLatch start = new CountDownLatch(1);
+        Callable<Integer> first = () -> { start.await(); return acceptStatus(token1, requestId); };
+        Callable<Integer> second = () -> { start.await(); return acceptStatus(token2, requestId); };
+        Future<Integer> f1 = pool.submit(first);
+        Future<Integer> f2 = pool.submit(second);
+        start.countDown();                       // both go at the same moment
+        List<Integer> codes = List.of(f1.get(15, TimeUnit.SECONDS), f2.get(15, TimeUnit.SECONDS));
+        pool.shutdown();
+
+        assertThat(codes).containsExactlyInAnyOrder(200, 400);
     }
 }

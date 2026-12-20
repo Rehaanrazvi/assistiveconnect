@@ -11,6 +11,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.List;
 import com.assistiveconnect.entity.ConnectionStatus;
 import com.assistiveconnect.repository.CareConnectionRepository;
@@ -99,9 +100,14 @@ public class AssistanceRequestService {
         if (request.getStatus() != RequestStatus.PENDING) {
             throw new IllegalArgumentException("This request is no longer available");
         }
-        request.setCaregiver(caregiver);
-        request.setStatus(RequestStatus.ASSIGNED);
-        return new AssistanceRequestResponse(requestRepository.save(request));
+        // The check above is only a quick, friendly answer. The real guard is this single
+        // atomic update: if another caregiver got there first, it changes 0 rows.
+        int updated = requestRepository.assignIfPending(
+                requestId, caregiver, RequestStatus.ASSIGNED, RequestStatus.PENDING, Instant.now());
+        if (updated == 0) {
+            throw new IllegalArgumentException("This request is no longer available");
+        }
+        return new AssistanceRequestResponse(requestRepository.findById(requestId).orElseThrow());
     }
 
     public AssistanceRequestResponse updateStatus(User caregiver, Long requestId, RequestStatus newStatus) {

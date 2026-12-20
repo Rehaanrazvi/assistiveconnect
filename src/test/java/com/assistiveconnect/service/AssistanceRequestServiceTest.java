@@ -16,11 +16,13 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.time.Instant;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -125,8 +127,12 @@ class AssistanceRequestServiceTest {
     void accept_pendingRequest_isAssignedToCaregiver() {
         when(connectionRepository.existsByUserIdAndCaregiverIdAndStatus(1L, 2L, ConnectionStatus.ACCEPTED))
                 .thenReturn(true);
-        when(requestRepository.findById(10L)).thenReturn(Optional.of(request(RequestStatus.PENDING, false)));
-        when(requestRepository.save(any(AssistanceRequest.class))).thenAnswer(i -> i.getArgument(0));
+        // First read: still pending. Second read (after the update): assigned to Ravi.
+        when(requestRepository.findById(10L)).thenReturn(
+                Optional.of(request(RequestStatus.PENDING, false)),
+                Optional.of(request(RequestStatus.ASSIGNED, true)));
+        when(requestRepository.assignIfPending(eq(10L), eq(caregiver), eq(RequestStatus.ASSIGNED),
+                eq(RequestStatus.PENDING), any(Instant.class))).thenReturn(1);
 
         AssistanceRequestResponse result = service.accept(caregiver, 10L);
 
@@ -234,5 +240,19 @@ class AssistanceRequestServiceTest {
 
         assertThat(service.getPendingRequests(caregiver)).isEmpty();
         verifyNoInteractions(requestRepository);
+    }
+
+    @Test
+    void accept_whenAnotherCaregiverWinsTheRace_isRejected() {
+        when(connectionRepository.existsByUserIdAndCaregiverIdAndStatus(1L, 2L, ConnectionStatus.ACCEPTED))
+                .thenReturn(true);
+        when(requestRepository.findById(10L)).thenReturn(Optional.of(request(RequestStatus.PENDING, false)));
+        // The update changes 0 rows because someone else already took it
+        when(requestRepository.assignIfPending(eq(10L), eq(caregiver), eq(RequestStatus.ASSIGNED),
+                eq(RequestStatus.PENDING), any(Instant.class))).thenReturn(0);
+
+        assertThatThrownBy(() -> service.accept(caregiver, 10L))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("This request is no longer available");
     }
 }
