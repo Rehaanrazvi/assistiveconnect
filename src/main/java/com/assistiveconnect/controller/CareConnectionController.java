@@ -1,6 +1,7 @@
 package com.assistiveconnect.controller;
 
 import com.assistiveconnect.dto.CareConnectionResponse;
+import com.assistiveconnect.dto.CaringForResponse;
 import com.assistiveconnect.dto.InviteCaregiverRequest;
 import com.assistiveconnect.entity.User;
 import com.assistiveconnect.service.CareConnectionService;
@@ -47,5 +48,15 @@ public class CareConnectionController {
     @PostMapping("/{id}/decline")
     public ResponseEntity<CareConnectionResponse> decline(@AuthenticationPrincipal User user, @PathVariable Long id) {
         return ResponseEntity.ok(connectionService.decline(user, id));
+    }
+
+    @GetMapping("/caring-for")
+    public ResponseEntity<List<CaringForResponse>> caringFor(@AuthenticationPrincipal User user) {
+        return ResponseEntity.ok(connectionService.getCaringFor(user));
+    }
+
+    @PostMapping("/{id}/remove")
+    public ResponseEntity<CareConnectionResponse> remove(@AuthenticationPrincipal User user, @PathVariable Long id) {
+        return ResponseEntity.ok(connectionService.remove(user, id));
     }
 }

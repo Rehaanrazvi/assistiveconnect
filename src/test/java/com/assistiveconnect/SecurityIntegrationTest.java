@@ -117,6 +117,11 @@ class SecurityIntegrationTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"contactId\":" + contactId + "}"));
     }
+    private long firstConnectionId(String userToken) throws Exception {
+        String list = mockMvc.perform(get("/api/connections").header("Authorization", bearer(userToken)))
+                .andReturn().getResponse().getContentAsString();
+        return objectMapper.readTree(list).get(0).get("id").asLong();
+    }
 
     // A signed-in caregiver. Registration always creates a USER, so promote first, then sign in
     private String registerCaregiverAndGetToken(String email) throws Exception {
@@ -563,5 +568,72 @@ class SecurityIntegrationTest {
         pool.shutdown();
 
         assertThat(codes).containsExactlyInAnyOrder(200, 400);
+    }
+    @Test
+    void removingACaregiver_endsAccess_andReturnsUnfinishedRequestsToPending() throws Exception {
+        String ashaToken = registerAndGetToken(uniqueEmail());
+        String raviEmail = uniqueEmail();
+        String raviToken = registerCaregiverAndGetToken(raviEmail);
+        connect(ashaToken, raviEmail, raviToken);
+        long requestId = createRequest(ashaToken, "Needs help");
+        mockMvc.perform(post("/api/caregiver/requests/" + requestId + "/accept")
+                        .header("Authorization", bearer(raviToken)))
+                .andExpect(status().isOk());
+        long connectionId = firstConnectionId(ashaToken);
+
+        mockMvc.perform(post("/api/connections/" + connectionId + "/remove")
+                        .header("Authorization", bearer(ashaToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("REMOVED"));
+
+        // Ravi no longer has the request, cannot read Asha's details, and does not see her queue
+        mockMvc.perform(get("/api/caregiver/requests").header("Authorization", bearer(raviToken)))
+                .andExpect(jsonPath("$.length()").value(0));
+        mockMvc.perform(get("/api/caregiver/requests/" + requestId + "/requester")
+                        .header("Authorization", bearer(raviToken)))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/caregiver/requests/pending").header("Authorization", bearer(raviToken)))
+                .andExpect(jsonPath("$.length()").value(0));
+
+        // Asha's request is waiting again
+        mockMvc.perform(get("/api/requests").header("Authorization", bearer(ashaToken)))
+                .andExpect(jsonPath("$[0].status").value("PENDING"))
+                .andExpect(jsonPath("$[0].caregiverId").isEmpty());
+    }
+
+    @Test
+    void caregiverCanLeave() throws Exception {
+        String ashaToken = registerAndGetToken(uniqueEmail());
+        String raviEmail = uniqueEmail();
+        String raviToken = registerCaregiverAndGetToken(raviEmail);
+        connect(ashaToken, raviEmail, raviToken);
+
+        String list = mockMvc.perform(get("/api/connections/caring-for").header("Authorization", bearer(raviToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andReturn().getResponse().getContentAsString();
+        long connectionId = objectMapper.readTree(list).get(0).get("id").asLong();
+
+        mockMvc.perform(post("/api/connections/" + connectionId + "/remove")
+                        .header("Authorization", bearer(raviToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("REMOVED"));
+        mockMvc.perform(get("/api/connections/caring-for").header("Authorization", bearer(raviToken)))
+                .andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
+    void strangerCannotRemoveAConnection() throws Exception {
+        String ashaToken = registerAndGetToken(uniqueEmail());
+        String raviEmail = uniqueEmail();
+        String raviToken = registerCaregiverAndGetToken(raviEmail);
+        String strangerToken = registerAndGetToken(uniqueEmail());
+        connect(ashaToken, raviEmail, raviToken);
+        long connectionId = firstConnectionId(ashaToken);
+
+        mockMvc.perform(post("/api/connections/" + connectionId + "/remove")
+                        .header("Authorization", bearer(strangerToken)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Connection not found"));
     }
 }

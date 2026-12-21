@@ -1,12 +1,11 @@
 package com.assistiveconnect.service;
 
 import com.assistiveconnect.dto.CareConnectionResponse;
-import com.assistiveconnect.entity.CareConnection;
-import com.assistiveconnect.entity.ConnectionStatus;
-import com.assistiveconnect.entity.EmergencyContact;
-import com.assistiveconnect.entity.User;
+import com.assistiveconnect.dto.CaringForResponse;
+import com.assistiveconnect.entity.*;
 import com.assistiveconnect.exception.TooManyRequestsException;
 import com.assistiveconnect.notification.CaregiverInvitationEvent;
+import com.assistiveconnect.repository.AssistanceRequestRepository;
 import com.assistiveconnect.repository.CareConnectionRepository;
 import com.assistiveconnect.repository.EmergencyContactRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -27,9 +26,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.AdditionalAnswers.returnsFirstArg;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.*;
+
 import com.assistiveconnect.dto.InvitationResponse;
 import  java.util.List;
 
@@ -44,6 +42,9 @@ class CareConnectionServiceTest {
     @Mock
     private ApplicationEventPublisher eventPublisher;
 
+    @Mock
+    private AssistanceRequestRepository requestRepository;
+
     @InjectMocks
     private CareConnectionService service;
 
@@ -55,6 +56,13 @@ class CareConnectionServiceTest {
         return CareConnection.builder()
                 .id(7L).user(asha).inviteeEmail("ravi@test.com").status(ConnectionStatus.PENDING)
                 .invitedAt(Instant.now()).expiresAt(Instant.now().plus(expiresIn)).build();
+    }
+
+    private CareConnection acceptedWithRavi() {
+        return CareConnection.builder()
+                .id(7L).user(asha).caregiver(ravi).inviteeEmail("ravi@test.com").status(ConnectionStatus.ACCEPTED)
+                .invitedAt(Instant.now()).respondedAt(Instant.now()).expiresAt(Instant.now().plus(Duration.ofDays(7)))
+                .build();
     }
 
     @BeforeEach
@@ -247,5 +255,62 @@ class CareConnectionServiceTest {
         assertThat(connection.getStatus()).isEqualTo(ConnectionStatus.DECLINED);
         assertThat(connection.getCaregiver()).isNull();
         assertThat(connection.getRespondedAt()).isNotNull();
+    }
+    @Test
+    void remove_byTheUser_endsConnection_andReleasesUnfinishedRequests() {
+        CareConnection connection = acceptedWithRavi();
+        when(connectionRepository.findById(7L)).thenReturn(Optional.of(connection));
+        when(connectionRepository.saveAndFlush(any(CareConnection.class))).thenAnswer(returnsFirstArg());
+
+        CareConnectionResponse response = service.remove(asha, 7L);
+
+        assertThat(response.getStatus()).isEqualTo(ConnectionStatus.REMOVED);
+        verify(requestRepository).releaseUnfinished(eq(1L), eq(2L), eq(RequestStatus.PENDING),
+                eq(List.of(RequestStatus.ASSIGNED, RequestStatus.IN_PROGRESS)), any(Instant.class));
+    }
+
+    @Test
+    void remove_byTheCaregiver_isAllowed() {
+        CareConnection connection = acceptedWithRavi();
+        when(connectionRepository.findById(7L)).thenReturn(Optional.of(connection));
+        when(connectionRepository.saveAndFlush(any(CareConnection.class))).thenAnswer(returnsFirstArg());
+
+        service.remove(ravi, 7L);
+
+        assertThat(connection.getStatus()).isEqualTo(ConnectionStatus.REMOVED);
+    }
+
+    @Test
+    void remove_byAStranger_isNotFound_andChangesNothing() {
+        when(connectionRepository.findById(7L)).thenReturn(Optional.of(acceptedWithRavi()));
+        User stranger = User.builder().id(99L).name("Mallory").email("m@test.com").build();
+
+        assertThatThrownBy(() -> service.remove(stranger, 7L))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Connection not found");
+        verify(connectionRepository, never()).saveAndFlush(any());
+        verifyNoInteractions(requestRepository);
+    }
+
+    @Test
+    void remove_connectionThatIsNotActive_isRejected() {
+        CareConnection pending = acceptedWithRavi();
+        pending.setStatus(ConnectionStatus.PENDING);
+        when(connectionRepository.findById(7L)).thenReturn(Optional.of(pending));
+
+        assertThatThrownBy(() -> service.remove(asha, 7L))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Only an active connection can be removed");
+    }
+
+    @Test
+    void caringFor_listsTheUsersThisCaregiverLooksAfter() {
+        when(connectionRepository.findByCaregiverIdAndStatus(2L, ConnectionStatus.ACCEPTED))
+                .thenReturn(List.of(acceptedWithRavi()));
+
+        List<CaringForResponse> result = service.getCaringFor(ravi);
+
+        assertThat(result).hasSize(1);
+        assertThat(result.get(0).getUserName()).isEqualTo("Asha");
     }
 }

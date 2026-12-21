@@ -20,6 +20,10 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import com.assistiveconnect.dto.InvitationResponse;
+import com.assistiveconnect.dto.CaringForResponse;
+import com.assistiveconnect.entity.RequestStatus;
+import com.assistiveconnect.repository.AssistanceRequestRepository;
+
 
 @Service
 @RequiredArgsConstructor
@@ -29,10 +33,12 @@ public class CareConnectionService {
     private static final Duration INVITATION_LIFETIME = Duration.ofDays(7);
     private static final Duration INVITE_COOLDOWN = Duration.ofHours(24);
     private static final int MAX_INVITATIONS_PER_DAY = 10;
+    private static final List<RequestStatus> UNFINISHED = List.of(RequestStatus.ASSIGNED, RequestStatus.IN_PROGRESS);
 
     private final CareConnectionRepository connectionRepository;
     private final EmergencyContactRepository contactRepository;
     private final ApplicationEventPublisher eventPublisher;
+    private final AssistanceRequestRepository requestRepository;
 
     @Value("${app.base-url}")
     private String baseUrl;
@@ -111,6 +117,36 @@ public class CareConnectionService {
         connection.setStatus(ConnectionStatus.DECLINED);
         connection.setRespondedAt(Instant.now());
         return new CareConnectionResponse(connectionRepository.save(connection));
+    }
+
+    @Transactional(readOnly = true)
+    public List<CaringForResponse> getCaringFor(User caregiver) {
+        return connectionRepository.findByCaregiverIdAndStatus(caregiver.getId(), ConnectionStatus.ACCEPTED)
+                .stream().map(CaringForResponse::new).toList();
+    }
+
+    // Either the user or the caregiver can end an active connection
+    public CareConnectionResponse remove(User actor, Long connectionId) {
+        CareConnection connection = connectionRepository.findById(connectionId)
+                .orElseThrow(() -> new IllegalArgumentException("Connection not found"));
+
+        boolean isOwner = connection.getUser().getId().equals(actor.getId());
+        boolean isCaregiver = connection.getCaregiver() != null
+                && connection.getCaregiver().getId().equals(actor.getId());
+        if (!isOwner && !isCaregiver) {
+            throw new IllegalArgumentException("Connection not found");   // same answer, nothing leaks
+        }
+        if (connection.getStatus() != ConnectionStatus.ACCEPTED) {
+            throw new IllegalArgumentException("Only an active connection can be removed");
+        }
+
+        connection.setStatus(ConnectionStatus.REMOVED);
+        // Save first: the update below clears the persistence context
+        connectionRepository.saveAndFlush(connection);
+
+        requestRepository.releaseUnfinished(connection.getUser().getId(), connection.getCaregiver().getId(),
+                RequestStatus.PENDING, UNFINISHED, Instant.now());
+        return new CareConnectionResponse(connection);
     }
 
     // The invitation must be addressed to this person's email, still waiting, and not expired

@@ -47,4 +47,14 @@ public interface AssistanceRequestRepository extends JpaRepository<AssistanceReq
                         @Param("pending") RequestStatus pending,
                         @Param("now") Instant now);
 
+    // Hand a caregiver's unfinished requests from one user back to the queue
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("update AssistanceRequest r set r.caregiver = null, r.status = :pending, r.updatedAt = :now "
+            + "where r.requester.id = :requesterId and r.caregiver.id = :caregiverId and r.status in :unfinished")
+    int releaseUnfinished(@Param("requesterId") Long requesterId,
+                          @Param("caregiverId") Long caregiverId,
+                          @Param("pending") RequestStatus pending,
+                          @Param("unfinished") Collection<RequestStatus> unfinished,
+                          @Param("now") Instant now);
+
 }
