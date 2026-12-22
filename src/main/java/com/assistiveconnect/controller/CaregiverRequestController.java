@@ -22,8 +22,8 @@ public class CaregiverRequestController {
     private final AssistanceRequestService requestService;
 
     @GetMapping("/pending")
-    public ResponseEntity<List<AssistanceRequestResponse>> getPending() {
-        return ResponseEntity.ok(requestService.getPendingRequests());
+    public ResponseEntity<List<AssistanceRequestResponse>> getPending(@AuthenticationPrincipal User caregiver) {
+        return ResponseEntity.ok(requestService.getPendingRequests(caregiver));
     }
 
     @GetMapping

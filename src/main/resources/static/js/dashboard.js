@@ -199,6 +199,18 @@ function buildRequestItem(r) {
     li.appendChild(top);
     li.appendChild(desc);
 
+    // Who is helping (or that nobody has taken it yet)
+    const helper = document.createElement('div');
+    helper.className = 'small text-muted mt-1';
+    if (r.caregiverName) {
+        helper.textContent = 'Accepted by ' + r.caregiverName;
+    } else if (r.status === 'PENDING') {
+        helper.textContent = 'Waiting for a caregiver to accept';
+    }
+    if (helper.textContent) {
+        li.appendChild(helper);
+    }
+
     if (r.status === 'PENDING' || r.status === 'ASSIGNED') {
         const cancel = document.createElement('button');
         cancel.type = 'button';

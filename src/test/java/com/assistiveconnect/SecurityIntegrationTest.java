@@ -30,6 +30,12 @@ import java.time.Instant;
 import java.util.HexFormat;
 import org.springframework.test.web.servlet.ResultActions;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -95,6 +101,58 @@ class SecurityIntegrationTest {
         return mockMvc.perform(post("/api/auth/login")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"email\":\"" + email + "\",\"password\":\"" + password + "\"}"));
+    }
+    private long addContact(String token, String contactJson) throws Exception {
+        String response = mockMvc.perform(post("/api/contacts")
+                        .header("Authorization", bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON).content(contactJson))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        return objectMapper.readTree(response).get("id").asLong();
+    }
+
+    private org.springframework.test.web.servlet.ResultActions invite(String token, long contactId) throws Exception {
+        return mockMvc.perform(post("/api/connections/invite")
+                .header("Authorization", bearer(token))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"contactId\":" + contactId + "}"));
+    }
+    private long firstConnectionId(String userToken) throws Exception {
+        String list = mockMvc.perform(get("/api/connections").header("Authorization", bearer(userToken)))
+                .andReturn().getResponse().getContentAsString();
+        return objectMapper.readTree(list).get(0).get("id").asLong();
+    }
+
+    // A signed-in caregiver. Registration always creates a USER, so promote first, then sign in
+    private String registerCaregiverAndGetToken(String email) throws Exception {
+        register(email);
+        markVerified(email);
+        User user = userRepository.findByEmail(email).orElseThrow();
+        user.setRole(Role.CAREGIVER);
+        userRepository.save(user);
+        return login(email);
+    }
+
+    private long createRequest(String token, String description) throws Exception {
+        String response = mockMvc.perform(post("/api/requests")
+                        .header("Authorization", bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"category\":\"Mobility\",\"description\":\"" + description + "\"}"))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        return objectMapper.readTree(response).get("id").asLong();
+    }
+
+    // The user invites the caregiver's email and the caregiver accepts
+    private void connect(String userToken, String caregiverEmail, String caregiverToken) throws Exception {
+        long contactId = addContact(userToken,
+                "{\"name\":\"Ravi\",\"phone\":\"9999999999\",\"email\":\"" + caregiverEmail + "\"}");
+        invite(userToken, contactId).andExpect(status().isCreated());
+        String list = mockMvc.perform(get("/api/connections/invitations").header("Authorization", bearer(caregiverToken)))
+                .andReturn().getResponse().getContentAsString();
+        long connectionId = objectMapper.readTree(list).get(0).get("id").asLong();
+        mockMvc.perform(post("/api/connections/" + connectionId + "/accept").header("Authorization", bearer(caregiverToken)))
+                .andExpect(status().isOk());
     }
 
     // What the verification link does, then a normal sign-in
@@ -413,5 +471,169 @@ class SecurityIntegrationTest {
 
         loginAttempt(email, "newPassword456").andExpect(status().isOk());
     }
+    @Test
+    void invitingAContact_createsOneInvitation_andARepeatIsRefused() throws Exception {
+        String token = registerAndGetToken(uniqueEmail());
+        long contactId = addContact(token,
+                "{\"name\":\"Ravi\",\"phone\":\"9999999999\",\"email\":\"" + uniqueEmail() + "\"}");
 
+        invite(token, contactId)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("PENDING"));
+        invite(token, contactId).andExpect(status().isBadRequest());
+
+        mockMvc.perform(get("/api/connections").header("Authorization", bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1));
+    }
+
+    @Test
+    void invitingAContactWithoutEmail_isRefused() throws Exception {
+        String token = registerAndGetToken(uniqueEmail());
+        long contactId = addContact(token, "{\"name\":\"Meena\",\"phone\":\"9999999999\"}");
+
+        invite(token, contactId).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void cannotInviteUsingAnotherUsersContact() throws Exception {
+        String tokenA = registerAndGetToken(uniqueEmail());
+        String tokenB = registerAndGetToken(uniqueEmail());
+        long contactOfA = addContact(tokenA,
+                "{\"name\":\"Ravi\",\"phone\":\"9999999999\",\"email\":\"" + uniqueEmail() + "\"}");
+
+        invite(tokenB, contactOfA)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Emergency contact not found"));
+    }
+
+    @Test
+    void caregiver_seesAndAcceptsOnlyRequestsFromConnectedUsers() throws Exception {
+        String ashaToken = registerAndGetToken(uniqueEmail());
+        String strangerToken = registerAndGetToken(uniqueEmail());
+        String raviEmail = uniqueEmail();
+        String raviToken = registerCaregiverAndGetToken(raviEmail);
+        connect(ashaToken, raviEmail, raviToken);
+
+        long ashaRequest = createRequest(ashaToken, "Asha needs help");
+        createRequest(strangerToken, "Stranger needs help");
+
+        mockMvc.perform(get("/api/caregiver/requests/pending").header("Authorization", bearer(raviToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].description").value("Asha needs help"));
+
+        mockMvc.perform(post("/api/caregiver/requests/" + ashaRequest + "/accept")
+                        .header("Authorization", bearer(raviToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ASSIGNED"));
+    }
+
+    @Test
+    void caregiver_cannotAcceptRequestFromUnconnectedUser() throws Exception {
+        String strangerToken = registerAndGetToken(uniqueEmail());
+        String raviToken = registerCaregiverAndGetToken(uniqueEmail());
+        long requestId = createRequest(strangerToken, "Stranger needs help");
+
+        mockMvc.perform(post("/api/caregiver/requests/" + requestId + "/accept")
+                        .header("Authorization", bearer(raviToken)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Request not found"));
+    }
+    private int acceptStatus(String caregiverToken, long requestId) throws Exception {
+        return mockMvc.perform(post("/api/caregiver/requests/" + requestId + "/accept")
+                        .header("Authorization", bearer(caregiverToken)))
+                .andReturn().getResponse().getStatus();
+    }
+
+    @Test
+    void twoCaregiversAcceptingTheSameRequest_onlyOneWins() throws Exception {
+        String ashaToken = registerAndGetToken(uniqueEmail());
+        String email1 = uniqueEmail();
+        String email2 = uniqueEmail();
+        String token1 = registerCaregiverAndGetToken(email1);
+        String token2 = registerCaregiverAndGetToken(email2);
+        connect(ashaToken, email1, token1);
+        connect(ashaToken, email2, token2);
+        long requestId = createRequest(ashaToken, "Needs help right now");
+
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        CountDownLatch start = new CountDownLatch(1);
+        Callable<Integer> first = () -> { start.await(); return acceptStatus(token1, requestId); };
+        Callable<Integer> second = () -> { start.await(); return acceptStatus(token2, requestId); };
+        Future<Integer> f1 = pool.submit(first);
+        Future<Integer> f2 = pool.submit(second);
+        start.countDown();                       // both go at the same moment
+        List<Integer> codes = List.of(f1.get(15, TimeUnit.SECONDS), f2.get(15, TimeUnit.SECONDS));
+        pool.shutdown();
+
+        assertThat(codes).containsExactlyInAnyOrder(200, 400);
+    }
+    @Test
+    void removingACaregiver_endsAccess_andReturnsUnfinishedRequestsToPending() throws Exception {
+        String ashaToken = registerAndGetToken(uniqueEmail());
+        String raviEmail = uniqueEmail();
+        String raviToken = registerCaregiverAndGetToken(raviEmail);
+        connect(ashaToken, raviEmail, raviToken);
+        long requestId = createRequest(ashaToken, "Needs help");
+        mockMvc.perform(post("/api/caregiver/requests/" + requestId + "/accept")
+                        .header("Authorization", bearer(raviToken)))
+                .andExpect(status().isOk());
+        long connectionId = firstConnectionId(ashaToken);
+
+        mockMvc.perform(post("/api/connections/" + connectionId + "/remove")
+                        .header("Authorization", bearer(ashaToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("REMOVED"));
+
+        // Ravi no longer has the request, cannot read Asha's details, and does not see her queue
+        mockMvc.perform(get("/api/caregiver/requests").header("Authorization", bearer(raviToken)))
+                .andExpect(jsonPath("$.length()").value(0));
+        mockMvc.perform(get("/api/caregiver/requests/" + requestId + "/requester")
+                        .header("Authorization", bearer(raviToken)))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/caregiver/requests/pending").header("Authorization", bearer(raviToken)))
+                .andExpect(jsonPath("$.length()").value(0));
+
+        // Asha's request is waiting again
+        mockMvc.perform(get("/api/requests").header("Authorization", bearer(ashaToken)))
+                .andExpect(jsonPath("$[0].status").value("PENDING"))
+                .andExpect(jsonPath("$[0].caregiverId").isEmpty());
+    }
+
+    @Test
+    void caregiverCanLeave() throws Exception {
+        String ashaToken = registerAndGetToken(uniqueEmail());
+        String raviEmail = uniqueEmail();
+        String raviToken = registerCaregiverAndGetToken(raviEmail);
+        connect(ashaToken, raviEmail, raviToken);
+
+        String list = mockMvc.perform(get("/api/connections/caring-for").header("Authorization", bearer(raviToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andReturn().getResponse().getContentAsString();
+        long connectionId = objectMapper.readTree(list).get(0).get("id").asLong();
+
+        mockMvc.perform(post("/api/connections/" + connectionId + "/remove")
+                        .header("Authorization", bearer(raviToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("REMOVED"));
+        mockMvc.perform(get("/api/connections/caring-for").header("Authorization", bearer(raviToken)))
+                .andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
+    void strangerCannotRemoveAConnection() throws Exception {
+        String ashaToken = registerAndGetToken(uniqueEmail());
+        String raviEmail = uniqueEmail();
+        String raviToken = registerCaregiverAndGetToken(raviEmail);
+        String strangerToken = registerAndGetToken(uniqueEmail());
+        connect(ashaToken, raviEmail, raviToken);
+        long connectionId = firstConnectionId(ashaToken);
+
+        mockMvc.perform(post("/api/connections/" + connectionId + "/remove")
+                        .header("Authorization", bearer(strangerToken)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Connection not found"));
+    }
 }
