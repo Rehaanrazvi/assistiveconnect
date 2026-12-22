@@ -66,6 +66,25 @@
         <button type="submit" class="btn btn-primary">Add contact</button>
     </form>
     <hr class="my-4">
+    <h2 class="h5">My caregivers</h2>
+    <p class="text-muted small">
+        Invite one of your emergency contacts to be a caregiver. They get an email and must accept
+        before they can see your requests.
+    </p>
+    <ul id="caregiver-list" class="list-group mb-3"></ul>
+
+    <form id="invite-form" class="card card-body mb-4">
+        <h3 class="h6">Invite a caregiver</h3>
+        <div class="mb-3">
+            <label for="invite-contact" class="form-label">Emergency contact (needs an email)</label>
+            <select id="invite-contact" class="form-select"></select>
+        </div>
+        <button type="submit" id="invite-btn" class="btn btn-primary">Send invitation</button>
+    </form>
+
+    <h2 class="h5">Invitations for you</h2>
+    <ul id="invitation-list" class="list-group mb-4"></ul>
+    <hr class="my-4">
     <h2 class="h5">Assistance requests</h2>
     <ul id="request-list" class="list-group mb-3"></ul>
 
@@ -145,5 +164,6 @@
 <<script src="js/speech.js"></script>
 <script src="js/voice.js"></script>
 <script src="js/dashboard.js"></script>
+<script src="js/connections.js"></script>
 </body>
 </html>
