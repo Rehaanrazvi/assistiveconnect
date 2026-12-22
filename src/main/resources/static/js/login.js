@@ -83,7 +83,8 @@ document.getElementById('register-form').addEventListener('submit', async (event
                 name: document.getElementById('reg-name').value.trim(),
                 email: email,
                 phone: document.getElementById('reg-phone').value.trim(),
-                password: document.getElementById('reg-password').value
+                password: document.getElementById('reg-password').value,
+                accountType: document.querySelector('input[name="reg-type"]:checked').value
             }
         });
         form.reset();

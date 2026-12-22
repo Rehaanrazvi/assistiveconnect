@@ -18,7 +18,8 @@ import java.util.List;
 public class UnverifiedAccountCleanup {
 
     private static final Duration KEEP_FOR = Duration.ofDays(7);
-
+    // Accounts that people create themselves (never ADMIN)
+    private static final List<Role> SELF_REGISTERED = List.of(Role.USER, Role.CAREGIVER);
     private final UserRepository userRepository;
     private final AccountService accountService;
 
@@ -27,7 +28,7 @@ public class UnverifiedAccountCleanup {
     public void removeStaleUnverifiedAccounts() {
         Instant cutoff = Instant.now().minus(KEEP_FOR);
         List<User> stale = userRepository
-                .findByEmailVerifiedFalseAndRoleAndCreatedAtBefore(Role.USER, cutoff);
+                .findByEmailVerifiedFalseAndRoleInAndCreatedAtBefore(SELF_REGISTERED, cutoff);
 
         int removed = 0;
         for (User user : stale) {

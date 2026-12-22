@@ -34,7 +34,8 @@ class UnverifiedAccountCleanupTest {
 
     @Test
     void removesEveryStaleUnverifiedAccount() {
-        when(userRepository.findByEmailVerifiedFalseAndRoleAndCreatedAtBefore(eq(Role.USER), any(Instant.class)))
+        when(userRepository.findByEmailVerifiedFalseAndRoleInAndCreatedAtBefore(
+                eq(List.of(Role.USER, Role.CAREGIVER)), any(Instant.class)))
                 .thenReturn(List.of(first, second));
 
         cleanup.removeStaleUnverifiedAccounts();
@@ -45,7 +46,8 @@ class UnverifiedAccountCleanupTest {
 
     @Test
     void oneFailureDoesNotStopTheOthers() {
-        when(userRepository.findByEmailVerifiedFalseAndRoleAndCreatedAtBefore(eq(Role.USER), any(Instant.class)))
+        when(userRepository.findByEmailVerifiedFalseAndRoleInAndCreatedAtBefore(
+                eq(List.of(Role.USER, Role.CAREGIVER)), any(Instant.class)))
                 .thenReturn(List.of(first, second));
         doThrow(new RuntimeException("boom")).when(accountService).deleteAccount(first);
 

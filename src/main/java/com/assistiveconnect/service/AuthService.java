@@ -35,20 +35,23 @@ public class AuthService {
     @Transactional
     public void register(RegisterRequest request) {
         userRepository.findByEmail(request.getEmail()).ifPresent(existing -> {
-            // A verified account (or a staff account) keeps its email
-            if (existing.isEmailVerified() || existing.getRole() != Role.USER) {
+
+            // A verified account (or an admin) keeps its email
+            if (existing.isEmailVerified() || existing.getRole() == Role.ADMIN) {
                 throw new IllegalArgumentException("An account with this email already exists");
             }
             // Nobody proved they own this email, so the real owner may take it over
             accountService.deleteAccount(existing);
         });
 
+        // Only these two can be chosen at sign-up. ADMIN is never available here.
+        Role role = "CAREGIVER".equals(request.getAccountType()) ? Role.CAREGIVER : Role.USER;
         User user = User.builder()
                 .name(request.getName())
                 .email(request.getEmail())
                 .password(passwordEncoder.encode(request.getPassword()))
                 .phone(request.getPhone())
-                .role(Role.USER)   // always USER; starts unverified
+                .role(role)        // starts unverified
                 .build();
 
         userRepository.save(user);

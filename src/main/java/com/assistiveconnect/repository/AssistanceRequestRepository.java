@@ -57,4 +57,5 @@ public interface AssistanceRequestRepository extends JpaRepository<AssistanceReq
                           @Param("unfinished") Collection<RequestStatus> unfinished,
                           @Param("now") Instant now);
 
+
 }
