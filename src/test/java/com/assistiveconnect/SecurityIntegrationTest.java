@@ -636,4 +636,42 @@ class SecurityIntegrationTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("Connection not found"));
     }
+
+    @Test
+    void registration_asCaregiver_createsACaregiverAccount() throws Exception {
+        String email = uniqueEmail();
+        String body = """
+            {"name":"Ravi","email":"%s","password":"password123","accountType":"CAREGIVER"}
+            """.formatted(email);
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated());
+        assertThat(userRepository.findByEmail(email).orElseThrow().getRole()).isEqualTo(Role.CAREGIVER);
+    }
+
+    @Test
+    void registration_cannotChooseAdmin() throws Exception {
+        String email = uniqueEmail();
+        String body = """
+            {"name":"Sneaky","email":"%s","password":"password123","accountType":"ADMIN"}
+            """.formatted(email);
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest());
+        assertThat(userRepository.findByEmail(email)).isEmpty();
+    }
+
+    @Test
+    void registration_unverifiedCaregiverEmail_canBeTakenOver() throws Exception {
+        String email = uniqueEmail();
+        String body = """
+            {"name":"Ravi","email":"%s","password":"password123","accountType":"CAREGIVER"}
+            """.formatted(email);
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated());
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated());
+    }
 }

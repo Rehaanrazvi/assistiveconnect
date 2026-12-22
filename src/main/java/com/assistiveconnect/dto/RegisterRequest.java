@@ -2,6 +2,7 @@ package com.assistiveconnect.dto;
 
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.Getter;
 import lombok.Setter;
@@ -22,6 +23,10 @@ public class RegisterRequest {
     private String password;
 
     private String phone;
+
+    // "USER" (needs assistance) or "CAREGIVER". Empty means USER. Anything else, such as ADMIN, is rejected.
+    @Pattern(regexp = "USER|CAREGIVER", message = "Account type must be USER or CAREGIVER")
+    private String accountType;
 
 
 }
