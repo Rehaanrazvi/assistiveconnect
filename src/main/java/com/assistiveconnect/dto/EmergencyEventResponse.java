@@ -15,8 +15,14 @@ public class EmergencyEventResponse {
     private final EmergencyStatus status;
     private final Instant triggeredAt;
     private final Instant resolvedAt;
+    // How many contacts were alerted. Only filled in when the SOS is sent; empty in the history list.
+    private final Integer alertedCount;
 
     public EmergencyEventResponse(EmergencyEvent e) {
+        this(e, null);
+    }
+
+    public EmergencyEventResponse(EmergencyEvent e, Integer alertedCount) {
         this.id = e.getId();
         this.latitude = e.getLatitude();
         this.longitude = e.getLongitude();
@@ -24,5 +30,6 @@ public class EmergencyEventResponse {
         this.status = e.getStatus();
         this.triggeredAt = e.getTriggeredAt();
         this.resolvedAt = e.getResolvedAt();
+        this.alertedCount = alertedCount;
     }
 }
