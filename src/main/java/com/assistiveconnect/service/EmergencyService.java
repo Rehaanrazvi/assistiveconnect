@@ -35,9 +35,10 @@ public class EmergencyService {
 
         EmergencyEvent saved = eventRepository.save(event);
 
-        // Audit log, per the SRS requirement to log emergency operations
-        log.warn("SOS TRIGGERED: eventId={}, userId={}, lat={}, lng={}",
-                saved.getId(), currentUser.getId(), saved.getLatitude(), saved.getLongitude());
+        // Audit log. Exact coordinates are deliberately not logged.
+        log.warn("SOS TRIGGERED: eventId={}, userId={}, hasLocation={}",
+                saved.getId(), currentUser.getId(),
+                saved.getLatitude() != null && saved.getLongitude() != null);
 
         List<EmergencyContact> contacts = contactRepository.findByUserId(currentUser.getId());
         String location = (saved.getLatitude() != null && saved.getLongitude() != null)
@@ -51,7 +52,7 @@ public class EmergencyService {
             notificationService.send(currentUser, NotificationType.SOS_ALERT,
                     contact.getPhone(), contact.getEmail(), text);}
 
-        return new EmergencyEventResponse(saved);
+        return new EmergencyEventResponse(saved, contacts.size());
     }
 
     @Transactional(readOnly = true)

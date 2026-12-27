@@ -674,4 +674,41 @@ class SecurityIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isCreated());
     }
+
+    @Test
+    void sos_withNoContacts_saysNobodyWasAlerted() throws Exception {
+        String token = registerAndGetToken(uniqueEmail());
+
+        mockMvc.perform(post("/api/emergency/sos")
+                        .header("Authorization", bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.alertedCount").value(0));
+    }
+
+    @Test
+    void sos_withTwoContacts_reportsTwo() throws Exception {
+        String token = registerAndGetToken(uniqueEmail());
+        addContact(token, "{\"name\":\"Ravi\",\"phone\":\"9999999999\"}");
+        addContact(token, "{\"name\":\"Meena\",\"phone\":\"8888888888\"}");
+
+        mockMvc.perform(post("/api/emergency/sos")
+                        .header("Authorization", bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.alertedCount").value(2));
+    }
+
+    @Test
+    void sosHistory_doesNotClaimAnAlertedCount() throws Exception {
+        String token = registerAndGetToken(uniqueEmail());
+        mockMvc.perform(post("/api/emergency/sos")
+                        .header("Authorization", bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(get("/api/emergency/events").header("Authorization", bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].alertedCount").isEmpty());
+    }
 }

@@ -57,7 +57,18 @@ sosBtn.addEventListener('click', async () => {
         const body = location ? location : {};   // SOS still works without location
         const event = await API.request('/api/emergency/sos', { method: 'POST', body: body });
         const where = location ? 'with your location' : 'without location (permission denied)';
-        showMessage('SOS sent ' + where + '. Event #' + event.id + '.', 'success');
+        const warning = document.getElementById('no-contacts-warning');
+        if (event.alertedCount === 0) {
+            // Nobody was told, so do not say "sent". Point to the emergency number instead.
+            warning.classList.remove('d-none');
+            showMessage('Nobody was alerted. You have no emergency contacts saved. Call 112 now.', 'danger');
+        } else {
+            warning.classList.add('d-none');
+            const who = (typeof event.alertedCount === 'number')
+                ? ' to ' + event.alertedCount + (event.alertedCount === 1 ? ' contact' : ' contacts')
+                : '';
+            showMessage('SOS sent' + who + ' ' + where + '. Event #' + event.id + '.', 'success');
+        }
         loadSosHistory();
         loadNotifications();
         setTimeout(loadNotifications, 4000);   // refresh once more so SENT/FAILED shows after the background send
